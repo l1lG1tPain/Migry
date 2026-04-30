@@ -1,5 +1,5 @@
 // service-worker.js
-const CACHE_VERSION = 'v1.3';
+const CACHE_VERSION = 'v1.3.1';
 const CACHE_NAME    = `migry-${CACHE_VERSION}`;
 
 // Обязательные файлы — без них приложение не запустится
