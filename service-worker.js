@@ -1,5 +1,5 @@
 // service-worker.js
-const CACHE_VERSION = 'v1.0';
+const CACHE_VERSION = 'v1.3';
 const CACHE_NAME    = `migry-${CACHE_VERSION}`;
 
 // Обязательные файлы — без них приложение не запустится
@@ -17,9 +17,10 @@ const REQUIRED = [
 const OPTIONAL = [
   'https://fonts.googleapis.com/css2?family=Manrope:wght@300;400;500;600;700;800&display=swap',
   'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js',
-  './icons/migry-192.png',
-  './icons/migry-512.png',
+  './icons/migry2-192.png',
+  './icons/migry2-512.png',
   './icons/favicon.ico',
+  './icons/logo.png',
 ];
 
 // ── INSTALL ──────────────────────────────────────────────────────────────────

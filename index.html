@@ -20,7 +20,7 @@
   <header class="app-header">
     <div class="header-content">
       <div class="logo">
-        <img src="icons/migry-512.png" alt="🧠 " class="logo-icon">
+        <img src="icons/logo.png" alt="🧠 " class="logo-icon">
         <span class="logo-text">Мигри</span>
       </div>
       <div class="header-actions">
@@ -180,7 +180,7 @@
     <div class="sheet-handle"></div>
     <div class="sheet-content">
       <div class="sheet-header">
-        <h2 class="sheet-title">Поделись с Мигри <img src="icons/migry-192.png" alt="🧠" class="icon-sheet"></h2>
+        <h2 class="sheet-title">Поделись с Мигри <img src="icons/logo.png" alt="🧠" class="icon-sheet"></h2>
         <p class="sheet-subtitle">Расскажи о приступе — я помогу собрать данные для врача</p>
         <button class="close-btn" id="closeSheet" aria-label="Закрыть">✕</button>
       </div>
@@ -242,14 +242,22 @@
         <!-- 3. Локализация -->
         <div class="form-section">
           <label class="form-section-label">📍 Где болит?</label>
-          <div class="pill-group">
-            <button type="button" class="pill" data-group="location" data-value="temples">Виски</button>
-            <button type="button" class="pill" data-group="location" data-value="forehead">Лоб</button>
-            <button type="button" class="pill" data-group="location" data-value="back">Затылок</button>
-            <button type="button" class="pill" data-group="location" data-value="full">Вся голова</button>
-            <button type="button" class="pill" data-group="location" data-value="top">Темя</button>
-            <button type="button" class="pill" data-group="location" data-value="eyelids">Веки</button>
-            <button type="button" class="pill" data-group="location" data-value="jaw">Челюсть</button>
+          <p class="field-hint">Можно выбрать несколько зон сразу</p>
+          <div class="pill-group location-pill-group">
+            <button type="button" class="pill" data-group="location" data-value="temples">🧠 Виски</button>
+            <button type="button" class="pill" data-group="location" data-value="forehead">🤕 Лоб</button>
+            <button type="button" class="pill" data-group="location" data-value="back">🧩 Затылок</button>
+            <button type="button" class="pill" data-group="location" data-value="full">🌐 Вся голова</button>
+            <button type="button" class="pill" data-group="location" data-value="top">⬆️ Темя</button>
+            <button type="button" class="pill" data-group="location" data-value="leftEye">👁️ Левый глаз</button>
+            <button type="button" class="pill" data-group="location" data-value="rightEye">👁️ Правый глаз</button>
+            <button type="button" class="pill" data-group="location" data-value="bothEyes">👀 Оба глаза</button>
+            <button type="button" class="pill" data-group="location" data-value="behindEyes">🔎 За глазами</button>
+            <button type="button" class="pill" data-group="location" data-value="eyelids">😣 Веки</button>
+            <button type="button" class="pill" data-group="location" data-value="noseBridge">👃 Переносица</button>
+            <button type="button" class="pill" data-group="location" data-value="jaw">🦷 Челюсть</button>
+            <button type="button" class="pill" data-group="location" data-value="neck">🦴 Шея</button>
+            <button type="button" class="pill" data-group="location" data-value="ear">👂 Ухо</button>
           </div>
           <div class="pill-group" style="margin-top:7px">
             <button type="button" class="pill" data-group="side" data-value="left">◁ Слева</button>
@@ -307,7 +315,7 @@
             <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
             Добавить ещё
           </button>
-          <div class="form-field" style="margin-top:12px" id="medEffWrap" style="display:none">
+          <div class="form-field" id="medEffWrap" style="margin-top:12px">
             <label class="field-label">Помогло? (1 — нет, 10 — отлично)</label>
             <div class="intensity-container" style="margin-top:6px">
               <div class="intensity-display" style="min-height:unset">
@@ -354,12 +362,15 @@
         <button class="close-btn" id="closeExport" aria-label="Закрыть">✕</button>
       </div>
       <textarea class="export-textarea" id="exportText" readonly></textarea>
-      <button class="submit-btn" id="copyReportBtn" style="margin-top:12px">
-        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
-        </svg>
-        <span>Скопировать в буфер</span>
-      </button>
+      <div style="display:flex;gap:10px;margin-top:12px">
+        <button class="submit-btn" id="copyReportBtn" style="flex:1">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+          </svg>
+          <span>Скопировать отчёт</span>
+        </button>
+      </div>
+      <p class="export-help">PDF убран: текстовый отчёт работает офлайн и не требует отдельного Python-сервера.</p>
     </div>
   </div>
 
@@ -370,6 +381,353 @@
   <script src="db.js"></script>
   <script src="analytics.js"></script>
   <script src="import.js"></script>
+  <script>
+(() => {
+  const MIGRY_LOADER_SUBTITLES = [
+    'Мигри проверяет, где сегодня болит меньше всего…',
+    'Собираем нейроны в рабочее состояние…',
+    'Тихо-тихо, сейчас всё загрузится…',
+    'Готовим дневник головной боли без лишнего шума…',
+    'Мозг просыпается. Пожалуйста, без резких движений…',
+    'Считаем приступы, но без паники…',
+    'Затемняем экран, успокаиваем интерфейс…',
+    'Ищем кнопку “выключить мигрень”…',
+    'Подкручиваем аналитику для твоей головы…',
+    'Мигри рядом. Сейчас всё откроется…',
+    'Проверяем, не виноваты ли кофе, сон и погода…',
+    'Загрузка почти как мигрень, только быстрее проходит…',
+    'Собираем данные, чтобы врачу было проще понять картину…',
+    'Немного тишины, немного магии, немного JavaScript…',
+    'Подготавливаем уютный режим для головы…'
+  ];
+
+  const randomSubtitle =
+    MIGRY_LOADER_SUBTITLES[Math.floor(Math.random() * MIGRY_LOADER_SUBTITLES.length)];
+
+  const style = document.createElement('style');
+  style.id = 'migry-loader-style';
+  style.textContent = `
+    .migry-loader-screen {
+      position: fixed;
+      inset: 0;
+      z-index: 999999;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 28px;
+      background:
+        radial-gradient(circle at 50% 28%, rgba(255, 63, 159, .22), transparent 34%),
+        radial-gradient(circle at 18% 82%, rgba(109, 92, 255, .24), transparent 38%),
+        linear-gradient(145deg, #050512 0%, #09091d 42%, #150a28 100%);
+      color: #f5efff;
+      overflow: hidden;
+      transition: opacity .42s ease, visibility .42s ease, transform .42s ease;
+    }
+
+    .migry-loader-screen.is-hiding {
+      opacity: 0;
+      visibility: hidden;
+      transform: scale(1.018);
+      pointer-events: none;
+    }
+
+    .migry-loader-screen::before,
+    .migry-loader-screen::after {
+      content: '';
+      position: absolute;
+      width: 360px;
+      height: 360px;
+      border-radius: 999px;
+      filter: blur(70px);
+      opacity: .42;
+      pointer-events: none;
+      animation: migryLoaderOrb 5.8s ease-in-out infinite alternate;
+    }
+
+    .migry-loader-screen::before {
+      top: -130px;
+      right: -120px;
+      background: #ff3f9f;
+    }
+
+    .migry-loader-screen::after {
+      bottom: -150px;
+      left: -130px;
+      background: #6d5cff;
+      animation-delay: -1.8s;
+    }
+
+    .migry-loader-card {
+      position: relative;
+      z-index: 1;
+      width: min(100%, 360px);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      padding: 28px 22px 24px;
+      border-radius: 32px;
+      background: rgba(255, 255, 255, .055);
+      border: 1px solid rgba(255, 255, 255, .12);
+      box-shadow:
+        0 26px 80px rgba(0, 0, 0, .42),
+        inset 0 1px 0 rgba(255, 255, 255, .1);
+      backdrop-filter: blur(22px) saturate(150%);
+      -webkit-backdrop-filter: blur(22px) saturate(150%);
+      animation: migryLoaderCardIn .55s cubic-bezier(.2,.85,.2,1) both;
+    }
+
+    .migry-loader-logo-wrap {
+      position: relative;
+      width: 142px;
+      height: 142px;
+      display: grid;
+      place-items: center;
+      margin-bottom: 18px;
+    }
+
+    .migry-loader-logo-wrap::before {
+      content: '';
+      position: absolute;
+      inset: -9px;
+      border-radius: 34px;
+      background: linear-gradient(135deg, #6d5cff 0%, #b34dff 38%, #ff3f9f 72%, #ff7a6b 100%);
+      opacity: .85;
+      filter: blur(18px);
+      animation: migryLoaderPulse 1.9s ease-in-out infinite;
+    }
+
+    .migry-loader-logo {
+      position: relative;
+      z-index: 1;
+      width: 126px;
+      height: 126px;
+      object-fit: cover;
+      border-radius: 30px;
+      box-shadow:
+        0 18px 50px rgba(255, 63, 159, .24),
+        0 12px 42px rgba(109, 92, 255, .28);
+      animation: migryLoaderFloat 2.4s ease-in-out infinite;
+    }
+
+    .migry-loader-title {
+      margin: 0;
+      font-family: Manrope, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      font-size: 30px;
+      line-height: 1;
+      font-weight: 900;
+      letter-spacing: -.8px;
+      background: linear-gradient(135deg, #ffffff 0%, #ffb3df 45%, #9f8cff 100%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+      filter: drop-shadow(0 0 18px rgba(255, 63, 159, .22));
+    }
+
+    .migry-loader-brand {
+      margin-top: 8px;
+      font-family: Manrope, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: .18em;
+      text-transform: uppercase;
+      color: rgba(245, 239, 255, .48);
+    }
+
+    .migry-loader-subtitle {
+      min-height: 42px;
+      margin: 18px 0 20px;
+      max-width: 290px;
+      font-family: Manrope, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      font-size: 13.5px;
+      line-height: 1.45;
+      font-weight: 600;
+      color: rgba(245, 239, 255, .74);
+    }
+
+    .migry-loader-bar {
+      width: 100%;
+      height: 8px;
+      padding: 2px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, .09);
+      overflow: hidden;
+      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .08);
+    }
+
+    .migry-loader-bar-fill {
+      width: 38%;
+      height: 100%;
+      border-radius: inherit;
+      background: linear-gradient(135deg, #6d5cff 0%, #b34dff 36%, #ff3f9f 72%, #ff7a6b 100%);
+      box-shadow:
+        0 0 18px rgba(255, 63, 159, .55),
+        0 0 28px rgba(109, 92, 255, .36);
+      animation: migryLoaderBar 1.12s ease-in-out infinite;
+    }
+
+    .migry-loader-dots {
+      display: flex;
+      gap: 7px;
+      margin-top: 16px;
+    }
+
+    .migry-loader-dots span {
+      width: 7px;
+      height: 7px;
+      border-radius: 999px;
+      background: rgba(245, 239, 255, .42);
+      animation: migryLoaderDot 1.1s ease-in-out infinite;
+    }
+
+    .migry-loader-dots span:nth-child(2) {
+      animation-delay: .16s;
+    }
+
+    .migry-loader-dots span:nth-child(3) {
+      animation-delay: .32s;
+    }
+
+    @keyframes migryLoaderCardIn {
+      from {
+        opacity: 0;
+        transform: translateY(14px) scale(.96);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+      }
+    }
+
+    @keyframes migryLoaderFloat {
+      0%, 100% {
+        transform: translateY(0) scale(1);
+      }
+      50% {
+        transform: translateY(-6px) scale(1.025);
+      }
+    }
+
+    @keyframes migryLoaderPulse {
+      0%, 100% {
+        opacity: .58;
+        transform: scale(.96);
+      }
+      50% {
+        opacity: .9;
+        transform: scale(1.04);
+      }
+    }
+
+    @keyframes migryLoaderBar {
+      0% {
+        transform: translateX(-110%);
+        width: 34%;
+      }
+      50% {
+        width: 54%;
+      }
+      100% {
+        transform: translateX(305%);
+        width: 34%;
+      }
+    }
+
+    @keyframes migryLoaderDot {
+      0%, 100% {
+        opacity: .28;
+        transform: translateY(0);
+      }
+      50% {
+        opacity: 1;
+        transform: translateY(-5px);
+      }
+    }
+
+    @keyframes migryLoaderOrb {
+      from {
+        transform: translate3d(0, 0, 0) scale(1);
+      }
+      to {
+        transform: translate3d(18px, -12px, 0) scale(1.08);
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .migry-loader-screen,
+      .migry-loader-card,
+      .migry-loader-logo,
+      .migry-loader-logo-wrap::before,
+      .migry-loader-bar-fill,
+      .migry-loader-dots span,
+      .migry-loader-screen::before,
+      .migry-loader-screen::after {
+        animation: none !important;
+      }
+    }
+  `;
+  document.head.appendChild(style);
+
+  const loader = document.createElement('div');
+  loader.id = 'migryLoader';
+  loader.className = 'migry-loader-screen';
+  loader.innerHTML = `
+    <div class="migry-loader-card" role="status" aria-live="polite" aria-label="Загрузка Мигри">
+      <div class="migry-loader-logo-wrap">
+        <img
+          class="migry-loader-logo"
+          src="icons/logo.png"
+          alt="Мигри"
+          onerror="this.style.display='none'; this.parentElement.innerHTML='<div style=&quot;position:relative;z-index:1;font-size:96px;filter:drop-shadow(0 0 24px rgba(255,63,159,.4));&quot;>🧠</div>'"
+        >
+      </div>
+
+      <h1 class="migry-loader-title">Мигри</h1>
+      <div class="migry-loader-brand">Akulka Projects</div>
+      <p class="migry-loader-subtitle">${randomSubtitle}</p>
+
+      <div class="migry-loader-bar" aria-hidden="true">
+        <div class="migry-loader-bar-fill"></div>
+      </div>
+
+      <div class="migry-loader-dots" aria-hidden="true">
+        <span></span><span></span><span></span>
+      </div>
+    </div>
+  `;
+
+  const mountLoader = () => {
+    if (!document.body) return;
+    document.body.prepend(loader);
+  };
+
+  const hideLoader = () => {
+    const minShowMs = 1300;
+    const elapsed = performance.now();
+    const delay = Math.max(0, minShowMs - elapsed);
+
+    setTimeout(() => {
+      loader.classList.add('is-hiding');
+      setTimeout(() => {
+        loader.remove();
+        style.remove();
+      }, 520);
+    }, delay);
+  };
+
+  if (document.body) {
+    mountLoader();
+  } else {
+    document.addEventListener('DOMContentLoaded', mountLoader, { once: true });
+  }
+
+  window.addEventListener('load', hideLoader, { once: true });
+
+  setTimeout(() => {
+    if (document.body.contains(loader)) hideLoader();
+  }, 4200);
+})();
+</script>
   <script src="app.js"></script>
 </body>
 </html>

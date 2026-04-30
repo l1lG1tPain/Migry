@@ -58,8 +58,9 @@ function convertExcelRows(rows) {
       timeChip,
       intensity,
       painType,
-      location: location.loc,
-      side:     location.side,
+      locations: location.locations || (location.loc ? [location.loc] : []),
+      location:  location.loc,
+      side:      location.side,
       symptoms,
       triggers,
       medications,
@@ -91,26 +92,65 @@ function parseIntensity(val) {
 }
 
 const LOC_MAP = {
-  'вся':       { loc: 'full',     side: null    },
-  'слева':     { loc: 'temples',  side: 'left'  },
-  'справа':    { loc: 'temples',  side: 'right' },
-  'лоб':       { loc: 'forehead', side: null    },
-  'виски':     { loc: 'temples',  side: null    },
-  'вески':     { loc: 'temples',  side: null    },
-  'сверху':    { loc: 'top',      side: null    },
-  'сверху головы': { loc: 'top',  side: null    },
-  'затылок':   { loc: 'back',     side: null    },
-  'челюсть':   { loc: 'jaw',      side: null    },
-  'зубы':      { loc: 'jaw',      side: null    },
-  'веки':      { loc: 'eyelids',  side: null    },
+  'левый глаз':      { loc: 'leftEye',    side: null },
+  'правый глаз':     { loc: 'rightEye',   side: null },
+  'оба глаза':       { loc: 'bothEyes',   side: null },
+  'за глазами':      { loc: 'behindEyes', side: null },
+  'глаз':            { loc: 'behindEyes', side: null },
+  'переносица':      { loc: 'noseBridge', side: null },
+  'нос':             { loc: 'noseBridge', side: null },
+  'шея':             { loc: 'neck',       side: null },
+  'ухо':             { loc: 'ear',        side: null },
+  'вся':             { loc: 'full',       side: null },
+  'слева':           { loc: 'temples',    side: 'left' },
+  'справа':          { loc: 'temples',    side: 'right' },
+  'лоб':             { loc: 'forehead',   side: null },
+  'виски':           { loc: 'temples',    side: null },
+  'вески':           { loc: 'temples',    side: null },
+  'сверху головы':   { loc: 'top',        side: null },
+  'сверху':          { loc: 'top',        side: null },
+  'темя':            { loc: 'top',        side: null },
+  'затылок':         { loc: 'back',       side: null },
+  'челюсть':         { loc: 'jaw',        side: null },
+  'зубы':            { loc: 'jaw',        side: null },
+  'веки':            { loc: 'eyelids',    side: null },
 };
 function parseLocation(val) {
-  if (!val) return { loc: null, side: null };
+  if (!val) return { loc: null, locations: [], side: null };
+
   const s = String(val).toLowerCase().trim();
+  const locations = [];
+  let side = null;
+
   for (const [key, mapped] of Object.entries(LOC_MAP)) {
-    if (s.includes(key)) return mapped;
+    if (!s.includes(key)) continue;
+    if (mapped.loc && !locations.includes(mapped.loc)) locations.push(mapped.loc);
+    if (mapped.side && !side) side = mapped.side;
   }
-  return { loc: null, side: null };
+
+  return { loc: locations[0] || null, locations, side };
+}
+
+const LOCATION_NAMES = {
+  temples:'Виски', forehead:'Лоб', back:'Затылок', full:'Вся голова', top:'Темя',
+  leftEye:'Левый глаз', rightEye:'Правый глаз', bothEyes:'Оба глаза', behindEyes:'За глазами',
+  eyelids:'Веки', noseBridge:'Переносица', jaw:'Челюсть', neck:'Шея', ear:'Ухо'
+};
+const SIDE_NAMES = { left:'слева', right:'справа', both:'с обеих сторон' };
+function formatLocationReport(a) {
+  const locations = Array.isArray(a.locations)
+    ? a.locations
+    : a.location
+      ? [a.location]
+      : [];
+
+  const loc = [...new Set(locations)]
+    .map(item => LOCATION_NAMES[item] || item)
+    .filter(Boolean)
+    .join(', ');
+
+  const side = SIDE_NAMES[a.side] || '';
+  return [loc, side].filter(Boolean).join(' · ');
 }
 
 const PAIN_MAP = {
@@ -239,7 +279,7 @@ function generateReport(attacks) {
   const symptomNames = {
     nausea:'Тошнота', vomiting:'Рвота', photophobia:'Светобоязнь',
     phonophobia:'Звукобоязнь', aura:'Зрит. мигрень', dizziness:'Головокружение',
-    menstruation:'Менструальный цикл'
+    menstruation:'Менструальный цикл', numbness:'Онемение', weakness:'Слабость'
   };
 
   const fmtDate = d => d.toLocaleDateString('ru-RU', { day:'numeric', month:'long', year:'numeric' });
@@ -251,6 +291,17 @@ function generateReport(attacks) {
   const topSymptoms = Object.entries(symptFreq)
     .filter(([,v]) => v.pct >= 20)
     .sort(([,a],[,b])=>b.pct-a.pct).slice(0,5);
+
+  const locationFreq = {};
+  attacks.forEach(a => {
+    const locations = Array.isArray(a.locations) ? a.locations : (a.location ? [a.location] : []);
+    [...new Set(locations.filter(Boolean))].forEach(loc => {
+      if (!locationFreq[loc]) locationFreq[loc] = { count: 0, pct: 0, label: LOCATION_NAMES[loc] || loc };
+      locationFreq[loc].count++;
+    });
+  });
+  Object.values(locationFreq).forEach(v => { v.pct = Math.round(v.count / attacks.length * 100); });
+  const topLocations = Object.values(locationFreq).sort((a,b)=>b.pct-a.pct).slice(0,5);
 
   const monthRows = Object.entries(byMonth)
     .sort(([a],[b])=>a.localeCompare(b))
@@ -308,6 +359,14 @@ function generateReport(attacks) {
     report += `\n`;
   }
 
+  if (topLocations.length) {
+    report += `📍 Где чаще болит\n`;
+    topLocations.forEach(v => {
+      report += `   • ${v.label}: ${v.pct}% приступов\n`;
+    });
+    report += `\n`;
+  }
+
   if (meds.length) {
     report += `💊 Применяемые препараты\n`;
     meds.slice(0,5).forEach(m => {
@@ -325,6 +384,8 @@ function generateReport(attacks) {
     const dt = new Date(a.startTime||a.date);
     const trigs = Object.entries(a.triggers||{}).filter(([,v])=>v).map(([k])=>triggerNames[k]||k);
     report += `   • ${fmtShort(dt)}: ${a.intensity}/10`;
+    const loc = formatLocationReport(a);
+    if (loc) report += `, зона: ${loc}`;
     if (trigs.length) report += `, триггеры: ${trigs.join(', ')}`;
     report += `\n`;
   });

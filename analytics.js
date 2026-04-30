@@ -100,6 +100,42 @@ function calcSymptomFreq(attacks) {
   return result;
 }
 
+// 8. Pain location frequency
+function normalizeAttackLocations(a) {
+  if (Array.isArray(a?.locations)) return [...new Set(a.locations.filter(Boolean))];
+  return a?.location ? [a.location] : [];
+}
+
+function calcLocationFreq(attacks) {
+  const LOCATION_NAMES = {
+    temples:'виски', forehead:'лоб', back:'затылок', full:'вся голова', top:'темя',
+    leftEye:'левый глаз', rightEye:'правый глаз', bothEyes:'оба глаза', behindEyes:'за глазами',
+    eyelids:'веки', noseBridge:'переносица', jaw:'челюсть', neck:'шея', ear:'ухо'
+  };
+  const result = {};
+  attacks.forEach(a => {
+    normalizeAttackLocations(a).forEach(loc => {
+      if (!result[loc]) result[loc] = { label: LOCATION_NAMES[loc] || loc, count: 0, pct: 0 };
+      result[loc].count++;
+    });
+  });
+  Object.values(result).forEach(v => { v.pct = attacks.length ? Math.round(v.count / attacks.length * 100) : 0; });
+  return result;
+}
+
+function calcSideFreq(attacks) {
+  const SIDE_NAMES = { left:'слева', right:'справа', both:'с обеих сторон' };
+  const result = {};
+  attacks.forEach(a => {
+    const side = a.side;
+    if (!side) return;
+    if (!result[side]) result[side] = { label: SIDE_NAMES[side] || side, count: 0, pct: 0 };
+    result[side].count++;
+  });
+  Object.values(result).forEach(v => { v.pct = attacks.length ? Math.round(v.count / attacks.length * 100) : 0; });
+  return result;
+}
+
 // ── Insight helpers ───────────────────────────────────────────────────────────
 function weekdayName(i) {
   return ['воскресенье','понедельник','вторник','среда','четверг','пятница','суббота'][i];
@@ -117,6 +153,8 @@ function generateInsights(attacks, daysTracked) {
   const meds    = calcMedEffectiveness(attacks);
   const symptFreq = calcSymptomFreq(attacks);
   const wdPat   = calcWeekdayPattern(attacks);
+  const locFreq = calcLocationFreq(attacks);
+  const sideFreq = calcSideFreq(attacks);
 
   // ── 1. Frequency severity ─────────────────────────────────────────────────
   if (freq >= 15) {
@@ -160,6 +198,27 @@ function generateInsights(attacks, daysTracked) {
   if (todMax && todMax[1] > 0) {
     insights.push({ type:'info', icon:'🕐', title:'Время приступов',
       text:`Чаще всего приступы начинаются ${todNames[todMax[0]]}. Планируйте защитные меры заранее.` });
+  }
+
+
+  // ── 4.1. Pain location pattern ─────────────────────────────────────────────
+  const topLocation = Object.entries(locFreq).sort(([,a],[,b]) => b.pct - a.pct)[0];
+  if (attacks.length >= 3 && topLocation && topLocation[1].pct >= 30) {
+    insights.push({ type:'info', icon:'📍', title:'Где чаще болит',
+      text:`Чаще всего зона боли: ${topLocation[1].label} (${topLocation[1].pct}% приступов). Это полезно показать врачу вместе с силой и длительностью.` });
+  }
+
+  const eyeCount = ['leftEye','rightEye','bothEyes','behindEyes','eyelids'].reduce((sum, k) => sum + (locFreq[k]?.count || 0), 0);
+  const eyePct = attacks.length ? Math.round(eyeCount / attacks.length * 100) : 0;
+  if (attacks.length >= 3 && eyePct >= 30) {
+    insights.push({ type:'warning', icon:'👁️', title:'Боль в области глаз',
+      text:`Боль вокруг глаз встречается в ${eyePct}% приступов. Если есть покраснение глаза, резкое ухудшение зрения или необычно сильная боль — лучше не откладывать консультацию.` });
+  }
+
+  const topSide = Object.entries(sideFreq).sort(([,a],[,b]) => b.pct - a.pct)[0];
+  if (attacks.length >= 4 && topSide && topSide[1].pct >= 55) {
+    insights.push({ type:'info', icon:'↔️', title:'Сторона боли повторяется',
+      text:`Боль чаще отмечается ${topSide[1].label} (${topSide[1].pct}% записей). Повторяемость стороны помогает точнее описать приступы врачу.` });
   }
 
   // ── 5. Medication effectiveness ───────────────────────────────────────────

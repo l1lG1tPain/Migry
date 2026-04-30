@@ -4,9 +4,19 @@
 /* ─── CSS Variables ────────────────────────────────────────────────── */
 :root {
   /* Accent gradient */
-  --accent-1: #a78bfa;
-  --accent-2: #f472b6;
-  --accent-grad: linear-gradient(135deg, var(--accent-1), var(--accent-2));
+  --accent-1: #6d5cff;  /* electric indigo */
+  --accent-2: #b34dff;  /* vivid violet */
+  --accent-3: #ff3f9f;  /* neon pink */
+  --accent-4: #ff7a6b;  /* soft coral highlight */
+
+  --accent-grad: linear-gradient(
+    135deg,
+    var(--accent-1) 0%,
+    var(--accent-2) 38%,
+    var(--accent-3) 72%,
+    var(--accent-4) 100%
+  );
+  --accent: #7c3aed;
 
   /* Pain level colours */
   --pain-low: #34d399;
@@ -809,4 +819,81 @@ input[type="date"]::-webkit-calendar-picker-indicator { filter: invert(.5); curs
 @media (min-width: 480px) {
   .export-modal { left: 50%; right: auto; width: 480px; transform: translateX(-50%) translateY(100%); }
   .export-modal.open { transform: translateX(-50%) translateY(0); }
+}
+
+/* ─── Migry vNext: compact location chips ─────────────────────────── */
+.location-pill-group .pill { padding-inline: 12px; }
+.location-pill-group .pill[data-value="leftEye"],
+.location-pill-group .pill[data-value="rightEye"],
+.location-pill-group .pill[data-value="bothEyes"],
+.location-pill-group .pill[data-value="behindEyes"] {
+  border-color: rgba(96, 165, 250, .35);
+  background: linear-gradient(135deg, rgba(96,165,250,.14), rgba(167,139,250,.10));
+}
+.location-pill-group .pill[data-value="leftEye"].active,
+.location-pill-group .pill[data-value="rightEye"].active,
+.location-pill-group .pill[data-value="bothEyes"].active,
+.location-pill-group .pill[data-value="behindEyes"].active {
+  box-shadow: 0 0 0 1px rgba(96,165,250,.25), 0 8px 26px rgba(96,165,250,.18);
+}
+
+
+/* ─── Migry patch: multi-location + text export helper ───────────────────── */
+.field-hint {
+  margin: -2px 0 9px;
+  color: var(--text-secondary);
+  font-size: 11px;
+  line-height: 1.35;
+}
+
+.location-pill-group .pill.active {
+  border-color: rgba(96, 165, 250, .75);
+  box-shadow:
+    0 0 0 1px rgba(96, 165, 250, .18),
+    0 8px 22px rgba(96, 165, 250, .14);
+}
+
+.export-help {
+  margin-top: 10px;
+  color: var(--text-secondary);
+  font-size: 11px;
+  line-height: 1.45;
+  text-align: center;
+}
+
+/* ─── Modal quick actions ─────────────────────────────────────────── */
+.modal-action-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 16px;
+}
+.modal-edit-btn,
+.modal-copy-btn {
+  width: 100%;
+  padding: 12px 10px;
+  border-radius: 14px;
+  font-family: var(--font-main);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all var(--dur) var(--ease);
+}
+.modal-edit-btn {
+  color: #fff;
+  background: var(--accent-grad);
+  border: none;
+  box-shadow: 0 4px 20px rgba(124,58,237,.24);
+}
+.modal-copy-btn {
+  color: var(--text-primary);
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-border);
+}
+.modal-edit-btn:hover,
+.modal-copy-btn:hover {
+  transform: translateY(-1px) scale(1.01);
+}
+@media (max-width: 380px) {
+  .modal-action-grid { grid-template-columns: 1fr; }
 }

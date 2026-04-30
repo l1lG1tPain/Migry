@@ -4,6 +4,8 @@ let calMonth, calYear;
 let selectedPills  = {};
 let selectedChip   = null; // active time chip key
 let medRowCount    = 0;
+let editingAttackId = null;
+let editingAttackOriginal = null;
 
 const MONTHS_RU  = ['Январь','Февраль','Март','Апрель','Май','Июнь','Июль','Август','Сентябрь','Октябрь','Ноябрь','Декабрь'];
 const INTENSITY_EMOJI = { 1:'😌', 2:'🙂', 3:'😶', 4:'😕', 5:'😐', 6:'😣', 7:'😖', 8:'😩', 9:'😫', 10:'🤯' };
@@ -18,6 +20,70 @@ const TRIGGER_LABEL = {
   runnyNose:'Насморк', screen:'Экран', physActivity:'Физ. нагрузка',
   alcohol:'Алкоголь', caffeine:'Кофеин', hookah:'Кальян'
 };
+
+const LOCATION_LABEL = {
+  temples:'Виски', forehead:'Лоб', back:'Затылок', full:'Вся голова', top:'Темя',
+  leftEye:'Левый глаз', rightEye:'Правый глаз', bothEyes:'Оба глаза', behindEyes:'За глазами',
+  eyelids:'Веки', noseBridge:'Переносица', jaw:'Челюсть', neck:'Шея', ear:'Ухо'
+};
+const SIDE_LABEL = { left:'слева', right:'справа', both:'с обеих сторон' };
+function normalizeLocations(attackOrLocations) {
+  const raw = Array.isArray(attackOrLocations)
+    ? attackOrLocations
+    : Array.isArray(attackOrLocations?.locations)
+      ? attackOrLocations.locations
+      : attackOrLocations?.location
+        ? [attackOrLocations.location]
+        : [];
+
+  return [...new Set(raw.filter(Boolean))];
+}
+
+function formatLocation(locationOrAttack, side = null) {
+  const locations = Array.isArray(locationOrAttack) || typeof locationOrAttack === 'object'
+    ? normalizeLocations(locationOrAttack)
+    : normalizeLocations([locationOrAttack]);
+
+  const locText = locations
+    .map(loc => LOCATION_LABEL[loc] || loc)
+    .filter(Boolean)
+    .join(', ');
+
+  const sideValue = typeof locationOrAttack === 'object' && !Array.isArray(locationOrAttack)
+    ? locationOrAttack.side
+    : side;
+
+  const sideText = sideValue ? SIDE_LABEL[sideValue] : '';
+  return [locText, sideText].filter(Boolean).join(' · ');
+}
+
+function escapeHTML(value) {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#039;');
+}
+
+function setSheetMode(mode = 'create') {
+  const isEdit = mode === 'edit';
+  const title = document.querySelector('.sheet-title');
+  const subtitle = document.querySelector('.sheet-subtitle');
+  const submitText = document.querySelector('#attackForm .submit-btn span');
+
+  if (title) {
+    title.innerHTML = isEdit
+      ? 'Редактируем приступ <img src="icons/logo.png" alt="🧠" class="icon-sheet">'
+      : 'Поделись с Мигри <img src="icons/logo.png" alt="🧠" class="icon-sheet">';
+  }
+  if (subtitle) {
+    subtitle.textContent = isEdit
+      ? 'Поправь данные — аналитика пересчитается автоматически'
+      : 'Расскажи о приступе — я помогу собрать данные для врача';
+  }
+  if (submitText) submitText.textContent = isEdit ? 'Сохранить изменения' : 'Сохранить запись';
+}
 
 // Time chip → computed time (hours offset from now, or fixed hour)
 const CHIP_MAP = {
@@ -48,6 +114,7 @@ async function init() {
   setDefaultDate();
   renderAll();
   setupListeners();
+  initEasterEgg();
   registerSW();
 }
 
@@ -166,6 +233,7 @@ function renderLastAttack() {
   const intLabel = { low:'Слабая', medium:'Средняя', high:'Сильная' }[intLevel];
   const symptoms = Object.entries(a.symptoms || {}).filter(([,v])=>v).map(([k])=>SYMPTOM_LABEL[k]).filter(Boolean);
   const triggers = Object.entries(a.triggers || {}).filter(([,v])=>v).map(([k])=>TRIGGER_LABEL[k]).filter(Boolean);
+  const locationText = formatLocation(a);
   let dur = '';
   if (a.endTime && a.startTime) {
     const m = Math.round((new Date(a.endTime) - new Date(a.startTime)) / 60000);
@@ -179,6 +247,7 @@ function renderLastAttack() {
       <span class="la-badge ${intLevel}">${intLabel} · ${a.intensity}/10</span>
     </div>
     <div class="la-intensity-bar"><div class="la-intensity-fill" style="width:${(a.intensity/10)*100}%"></div></div>
+    ${locationText ? `<div class="la-tags"><span class="la-tag">📍 ${locationText}</span></div>` : ''}
     ${symptoms.length ? `<div class="la-tags">${symptoms.map(s=>`<span class="la-tag">😣 ${s}</span>`).join('')}</div>` : ''}
     ${triggers.length ? `<div class="la-tags">${triggers.map(t=>`<span class="la-tag">⚡ ${t}</span>`).join('')}</div>` : ''}
     <div class="la-meta">
@@ -296,21 +365,30 @@ function renderInsights() {
 }
 
 // ─── Bottom Sheet ─────────────────────────────────────────────────────────────
-function openSheet(presetDate = null) {
-  // pre-fill date if passed (from calendar click)
-  if (presetDate) {
-    document.getElementById('startDate').value = presetDate;
+function openSheet(presetDate = null, attackToEdit = null) {
+  if (attackToEdit) {
+    fillAttackForm(attackToEdit);
+    setSheetMode('edit');
   } else {
-    setDefaultDate();
+    editingAttackId = null;
+    editingAttackOriginal = null;
+    resetForm({ keepClosed: true });
+    setSheetMode('create');
+
+    if (presetDate) document.getElementById('startDate').value = presetDate;
+    else setDefaultDate();
   }
-  // reset chip
-  selectedChip = null;
-  document.querySelectorAll('.time-chip.active').forEach(c => c.classList.remove('active'));
-  document.getElementById('timeChipResult').style.display = 'none';
 
   document.getElementById('bottomSheet').classList.add('open');
   document.getElementById('sheetOverlay').classList.add('open');
   document.body.style.overflow = 'hidden';
+}
+
+function openEditSheet(id) {
+  const attack = allAttacks.find(a => Number(a.id) === Number(id));
+  if (!attack) { showToast('Запись не найдена'); return; }
+  closeDayModal();
+  openSheet(null, attack);
 }
 
 function closeSheet() {
@@ -384,6 +462,27 @@ function getMedications() {
   return rawMeds.map(m => ({ ...m, effectiveness: effPerMed }));
 }
 
+function setMedications(medications = []) {
+  medRowCount = 0;
+  document.getElementById('medRows').innerHTML = '';
+
+  const meds = medications.length ? medications : [{}];
+  meds.forEach(m => {
+    addMedRow();
+    const row = document.querySelector('.med-row-item[data-id="' + medRowCount + '"]');
+    if (!row) return;
+    row.querySelector('[data-field="name"]').value = m.name || '';
+    row.querySelector('[data-field="dose"]').value = m.dose || '';
+    row.querySelector('[data-field="qty"]').value = m.qty || '';
+  });
+
+  const avgEff = medications.length
+    ? Math.round(medications.reduce((sum, m) => sum + (Number(m.effectiveness) || 5), 0) / medications.length)
+    : 5;
+  document.getElementById('medEffSlider').value = avgEff;
+  document.getElementById('medEffValue').textContent = String(avgEff);
+}
+
 // ─── Form default / reset ─────────────────────────────────────────────────────
 function localDateStr(dt) {
   // Returns YYYY-MM-DD in LOCAL timezone (fixes UTC-off-by-one at night)
@@ -404,6 +503,50 @@ function getCheckedValues(name) {
   return result;
 }
 
+function fillAttackForm(attack) {
+  editingAttackId = attack.id;
+  editingAttackOriginal = { ...attack };
+
+  document.getElementById('attackForm').reset();
+  document.getElementById('startDate').value = (attack.date || attack.startTime || localDateStr()).slice(0, 10);
+  document.getElementById('endDate').value = attack.endTime ? attack.endTime.slice(0, 10) : '';
+
+  const intensity = Number(attack.intensity) || 5;
+  document.getElementById('intensitySlider').value = intensity;
+  document.getElementById('intensityValue').textContent = String(intensity);
+  document.getElementById('intensityEmoji').textContent = INTENSITY_EMOJI[intensity] || '😐';
+  document.getElementById('attackNotes').value = attack.notes || '';
+
+  selectedPills = {
+    painType: attack.painType || null,
+    location: normalizeLocations(attack),
+    side: attack.side || null,
+  };
+
+  document.querySelectorAll('.pill').forEach(pill => {
+    const group = pill.dataset.group;
+    const value = pill.dataset.value;
+    if (group === 'location') pill.classList.toggle('active', selectedPills.location.includes(value));
+    else pill.classList.toggle('active', selectedPills[group] === value);
+  });
+
+  document.querySelectorAll('input[name="symptom"]').forEach(el => { el.checked = Boolean(attack.symptoms?.[el.value]); });
+  document.querySelectorAll('input[name="trigger"]').forEach(el => { el.checked = Boolean(attack.triggers?.[el.value]); });
+
+  selectedChip = attack.timeChip || null;
+  document.querySelectorAll('.time-chip').forEach(chip => chip.classList.toggle('active', chip.dataset.chip === selectedChip));
+  const result = document.getElementById('timeChipResult');
+  const computed = document.getElementById('timeChipComputed');
+  if (selectedChip && CHIP_MAP[selectedChip]) {
+    computed.textContent = CHIP_MAP[selectedChip].label + ' — как в записи';
+    result.style.display = 'block';
+  } else {
+    result.style.display = 'none';
+  }
+
+  setMedications(attack.medications || []);
+}
+
 // ─── Form submit ──────────────────────────────────────────────────────────────
 async function handleSubmit(e) {
   e.preventDefault();
@@ -411,8 +554,11 @@ async function handleSubmit(e) {
   const startDate = document.getElementById('startDate').value;
   if (!startDate) { showToast('Укажи дату начала приступа'); return; }
 
-  // Compute actual startTime from date + chip (or use noon as fallback)
+  // Compute actual startTime from date + chip (or preserve old time while editing)
   let startDt = new Date(startDate + 'T12:00');
+  if (!selectedChip && editingAttackOriginal?.startTime && startDate === editingAttackOriginal.startTime.slice(0, 10)) {
+    startDt = new Date(editingAttackOriginal.startTime);
+  }
   if (selectedChip) {
     const computed = computeChipTime(selectedChip);
     if (computed) {
@@ -431,14 +577,26 @@ async function handleSubmit(e) {
   const notes     = document.getElementById('attackNotes').value.trim();
   const medications = getMedications();
 
+  const selectedLocations = Array.isArray(selectedPills.location)
+    ? selectedPills.location
+    : selectedPills.location
+      ? [selectedPills.location]
+      : [];
+
   const attack = {
+    ...(editingAttackId ? { id: editingAttackId, createdAt: editingAttackOriginal?.createdAt || Date.now() } : {}),
     date:      startDate,
     startTime: startDt.toISOString().slice(0,16),
     endTime,
     intensity,
     timeChip:  selectedChip || null,
     painType:  selectedPills.painType  || null,
-    location:  selectedPills.location  || null,
+
+    // Новый формат: можно выбрать несколько зон боли.
+    // location оставляем как legacy-поле, чтобы старые отчёты/импорт не сломались.
+    locations: selectedLocations,
+    location:  selectedLocations[0] || null,
+
     side:      selectedPills.side      || null,
     symptoms:  getCheckedValues('symptom'),
     triggers:  getCheckedValues('trigger'),
@@ -447,20 +605,28 @@ async function handleSubmit(e) {
   };
 
   try {
-    await addAttack(attack);
+    if (editingAttackId) {
+      await updateAttack(attack);
+      showToast('✅ Запись обновлена');
+    } else {
+      await addAttack(attack);
+      showToast('✅ Записано! Мигри всё запомнила.');
+    }
     allAttacks = await getAllAttacks();
     closeSheet();
     renderAll();
     resetForm();
-    showToast('✅ Записано! Мигри всё запомнила.');
   } catch (err) {
     showToast('❌ Ошибка сохранения');
     console.error(err);
   }
 }
 
-function resetForm() {
+function resetForm(options = {}) {
   document.getElementById('attackForm').reset();
+  editingAttackId = null;
+  editingAttackOriginal = null;
+  setSheetMode('create');
   setDefaultDate();
   selectedPills = {};
   selectedChip  = null;
@@ -500,6 +666,11 @@ function showDayModal(attacks, dateStr, showAddBtn) {
     }
     const chipLabel = a.timeChip ? `≈ ${CHIP_MAP[a.timeChip]?.label || ''}` : '';
     const timeStr = chipLabel || formatTime(new Date(a.startTime||a.date));
+    const safeNotes = escapeHTML(a.notes || '');
+    const medsText = (a.medications || [])
+      .filter(m => m.name)
+      .map(m => `${escapeHTML(m.name)}${m.dose ? ' ' + escapeHTML(m.dose) : ''}${m.qty ? ' ×' + escapeHTML(m.qty) : ''}${m.effectiveness ? ' (' + escapeHTML(m.effectiveness) + '/10)' : ''}`)
+      .join(', ');
 
     html += `
       ${i > 0 ? '<hr style="border:none;border-top:1px solid var(--glass-border);margin:14px 0">' : ''}
@@ -507,11 +678,15 @@ function showDayModal(attacks, dateStr, showAddBtn) {
       ${dur ? `<div class="modal-detail-row"><span class="modal-detail-key">Длительность</span><span class="modal-detail-val">${dur}</span></div>` : ''}
       <div class="modal-detail-row"><span class="modal-detail-key">Интенсивность</span><span class="modal-detail-val"><span class="la-badge ${intLevel}">${intLabel} · ${a.intensity}/10</span></span></div>
       ${a.painType ? `<div class="modal-detail-row"><span class="modal-detail-key">Тип боли</span><span class="modal-detail-val">${{throbbing:'🌊 Пульсирующая',pressing:'🪨 Давящая',sharp:'⚡ Острая',aching:'😔 Ноющая',bursting:'💥 Распирающая',squeezing:'🤛 Сжимающая',dull:'😶 Тупая'}[a.painType]||a.painType}</span></div>` : ''}
-      ${a.location ? `<div class="modal-detail-row"><span class="modal-detail-key">Локализация</span><span class="modal-detail-val">${{temples:'Виски',forehead:'Лоб',back:'Затылок',full:'Вся голова',top:'Темя',eyelids:'Веки',jaw:'Челюсть'}[a.location]||a.location}${a.side?' · '+({left:'слева',right:'справа',both:'с обеих'}[a.side]||''):''}</span></div>` : ''}
+      ${formatLocation(a) ? `<div class="modal-detail-row"><span class="modal-detail-key">Локализация</span><span class="modal-detail-val">${formatLocation(a)}</span></div>` : ''}
       ${symptoms.length ? `<div class="modal-detail-row"><span class="modal-detail-key">Симптомы</span><span class="modal-detail-val">${symptoms.join(', ')}</span></div>` : ''}
       ${triggers.length ? `<div class="modal-detail-row"><span class="modal-detail-key">Триггеры</span><span class="modal-detail-val">${triggers.join(', ')}</span></div>` : ''}
-      ${a.medications?.length ? `<div class="modal-detail-row"><span class="modal-detail-key">Лекарство</span><span class="modal-detail-val">${a.medications.filter(m=>m.name).map(m=>`${m.name}${m.dose?' '+m.dose:''}${m.qty?' ×'+m.qty:''}${m.effectiveness?' ('+m.effectiveness+'/10)':''}`).join(', ')}</span></div>` : ''}
-      ${a.notes ? `<div class="modal-detail-row"><span class="modal-detail-key">Заметки</span><span class="modal-detail-val">${a.notes}</span></div>` : ''}
+      ${a.medications?.length ? `<div class="modal-detail-row"><span class="modal-detail-key">Лекарство</span><span class="modal-detail-val">${medsText}</span></div>` : ''}
+      ${a.notes ? `<div class="modal-detail-row"><span class="modal-detail-key">Заметки</span><span class="modal-detail-val">${safeNotes}</span></div>` : ''}
+      <div class="modal-action-grid">
+        <button class="modal-edit-btn" onclick="openEditSheet(${a.id})">✏️ Редактировать</button>
+        <button class="modal-copy-btn" onclick="duplicateAttackToday(${a.id})">📋 Повторить сегодня</button>
+      </div>
       <button class="modal-delete-btn" onclick="deleteAttackById(${a.id})">🗑 Удалить запись</button>
     `;
   });
@@ -532,6 +707,41 @@ function showDayModal(attacks, dateStr, showAddBtn) {
 function closeDayModal() {
   document.getElementById('detailModal').classList.remove('open');
   document.getElementById('modalOverlay').classList.remove('open');
+}
+
+async function duplicateAttackToday(id) {
+  const source = allAttacks.find(a => Number(a.id) === Number(id));
+  if (!source) { showToast('Запись не найдена'); return; }
+
+  const today = localDateStr();
+  const sourceStart = new Date(source.startTime || source.date || Date.now());
+  const newStart = new Date(today + 'T12:00');
+  if (!Number.isNaN(sourceStart.getTime())) {
+    newStart.setHours(sourceStart.getHours(), sourceStart.getMinutes(), 0, 0);
+  }
+
+  let newEnd = null;
+  if (source.startTime && source.endTime) {
+    const durationMs = new Date(source.endTime) - new Date(source.startTime);
+    if (durationMs > 0) newEnd = new Date(newStart.getTime() + durationMs).toISOString().slice(0, 16);
+  }
+
+  const clone = {
+    ...source,
+    date: today,
+    startTime: newStart.toISOString().slice(0, 16),
+    endTime: newEnd,
+    notes: source.notes ? source.notes + '\n\nПовторено из прошлой записи.' : 'Повторено из прошлой записи.',
+  };
+  delete clone.id;
+  delete clone.createdAt;
+  delete clone.updatedAt;
+
+  await addAttack(clone);
+  allAttacks = await getAllAttacks();
+  closeDayModal();
+  renderAll();
+  showToast('📋 Запись повторена на сегодня');
 }
 
 async function deleteAttackById(id) {
@@ -666,7 +876,27 @@ function setupListeners() {
   // Pills
   document.querySelectorAll('.pill').forEach(pill => {
     pill.addEventListener('click', () => {
-      const group = pill.dataset.group, val = pill.dataset.value;
+      const group = pill.dataset.group;
+      const val = pill.dataset.value;
+
+      // "Где болит" — мультивыбор: виски + глаз + шея и т.д.
+      if (group === 'location') {
+        const current = Array.isArray(selectedPills.location) ? selectedPills.location : [];
+        const isActive = current.includes(val);
+
+        selectedPills.location = isActive
+          ? current.filter(item => item !== val)
+          : [...current, val];
+
+        pill.classList.toggle('active', !isActive);
+
+        if (!selectedPills.location.length) {
+          selectedPills.location = [];
+        }
+        return;
+      }
+
+      // Остальные pill-группы — одиночный выбор.
       document.querySelectorAll(`.pill[data-group="${group}"]`).forEach(p => p.classList.remove('active'));
       pill.classList.toggle('active', selectedPills[group] !== val);
       selectedPills[group] = selectedPills[group] === val ? null : val;
@@ -732,19 +962,27 @@ const EGG_MSGS = [
 ];
 
 let eggTaps = 0, eggTimer;
-document.querySelector('.logo').addEventListener('click', () => {
-  eggTaps++;
-  clearTimeout(eggTimer);
-  eggTimer = setTimeout(() => { eggTaps = 0; }, 1500);
-  if (eggTaps >= 5) {
-    eggTaps = 0;
-    showToast(EGG_MSGS[Math.floor(Math.random() * EGG_MSGS.length)]);
-  }
-});
+function initEasterEgg() {
+  const logo = document.querySelector('.logo');
+  if (!logo || logo.dataset.eggReady === '1') return;
+  logo.dataset.eggReady = '1';
+
+  logo.addEventListener('click', () => {
+    eggTaps++;
+    clearTimeout(eggTimer);
+    eggTimer = setTimeout(() => { eggTaps = 0; }, 1500);
+    if (eggTaps >= 5) {
+      eggTaps = 0;
+      showToast(EGG_MSGS[Math.floor(Math.random() * EGG_MSGS.length)]);
+    }
+  });
+}
 
 // ─── SW ───────────────────────────────────────────────────────────────────────
 function registerSW() {
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(console.error);
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('./service-worker.js').catch(console.error);
+  }
 }
 
 document.addEventListener('DOMContentLoaded', init);

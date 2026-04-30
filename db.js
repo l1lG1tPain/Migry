@@ -30,6 +30,12 @@ function dbGet(store, key)    { return new Promise((r,j)=>{ const q=tx(store).ge
 
 // High-level helpers
 async function addAttack(attack)    { return dbAdd('attacks', { ...attack, createdAt: Date.now() }); }
+async function updateAttack(attack) {
+  if (!attack || attack.id === undefined || attack.id === null) {
+    throw new Error('Не передан id записи для обновления');
+  }
+  return dbPut('attacks', { ...attack, updatedAt: Date.now() });
+}
 async function getAllAttacks()       { return dbGetAll('attacks'); }
 async function deleteAttack(id)     { return dbDelete('attacks', id); }
 async function saveCheckin(c)       { return dbPut('checkins', c); }
