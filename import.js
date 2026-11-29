@@ -244,53 +244,55 @@ function toTimeChip(val) {
 }
 
 // ── Export / Report ───────────────────────────────────────────────────────────
-function generateReport(attacks) {
-  if (!attacks.length) return 'Нет данных для отчёта.';
+const REPORT_TRIGGER_NAMES = {
+  stress:'Стресс', lessSleep:'Мало сна', moreSleep:'Много сна',
+  hunger:'Голод', weather:'Погода', smell:'Запахи', noise:'Шум',
+  screen:'Экран', physActivity:'Физ. нагрузка',
+  alcohol:'Алкоголь', caffeine:'Кофеин', hookah:'Кальян'
+};
+const REPORT_SYMPTOM_NAMES = {
+  nausea:'Тошнота', vomiting:'Рвота', photophobia:'Светобоязнь',
+  phonophobia:'Звукобоязнь', aura:'Зрит. мигрень', dizziness:'Головокружение',
+  menstruation:'Менструальный цикл', numbness:'Онемение', weakness:'Слабость'
+};
+const REPORT_MONTHS = ['Янв','Фев','Мар','Апр','Май','Июн','Июл','Авг','Сен','Окт','Ноя','Дек'];
 
-  const sorted = [...attacks].sort((a,b)=>new Date(a.startTime||a.date)-new Date(b.startTime||b.date));
-  const first  = new Date(sorted[0].startTime || sorted[0].date);
-  const last   = new Date(sorted[sorted.length-1].startTime || sorted[sorted.length-1].date);
-  const daysSpan = Math.max(1, Math.ceil((last - first) / 86400000) + 1);
+// Все цифры отчёта считаются здесь; текст, карточка и печать берут их отсюда
+function buildReportData(attacks) {
+  const ts = a => new Date(a.startTime || a.date);
+  const sorted = [...attacks].sort((a,b) => ts(a) - ts(b));
+  const first  = ts(sorted[0]);
+  const last   = ts(sorted[sorted.length-1]);
+  const now    = new Date();
+  const last30 = attacks.filter(a => (now - ts(a)) < 30*86400000).length;
+  const last90 = attacks.filter(a => (now - ts(a)) < 90*86400000).length;
 
-  const now = new Date();
-  const last30 = attacks.filter(a => (now - new Date(a.startTime||a.date)) < 30*86400000);
-  const last90 = attacks.filter(a => (now - new Date(a.startTime||a.date)) < 90*86400000);
-
-  // Monthly breakdown
   const byMonth = {};
   attacks.forEach(a => {
     const key = (a.startTime||a.date||'').slice(0,7);
-    if (!byMonth[key]) byMonth[key] = [];
-    byMonth[key].push(a);
+    (byMonth[key] = byMonth[key] || []).push(a);
+  });
+  const months = Object.entries(byMonth)
+    .sort(([a],[b]) => a.localeCompare(b))
+    .slice(-12)
+    .map(([key, arr]) => {
+      const [y,m] = key.split('-');
+      return {
+        label: `${REPORT_MONTHS[+m-1]} ${y}`,
+        short: REPORT_MONTHS[+m-1],
+        days:  new Set(arr.map(a => (a.startTime||a.date||'').slice(0,10))).size,
+        max:   Math.max(...arr.map(a => a.intensity||0)),
+      };
+    });
+
+  const levels = { low:0, mid:0, high:0 };
+  attacks.forEach(a => {
+    const v = a.intensity || 0;
+    levels[v <= 3 ? 'low' : v <= 6 ? 'mid' : 'high']++;
   });
 
-  const avgInt  = calcAvgIntensity(attacks).toFixed(1);
-  const avgDur  = calcAvgDuration(attacks);
-  const triggers= calcTriggerRisk(attacks);
-  const meds    = calcMedEffectiveness(attacks);
+  const triggers  = calcTriggerRisk(attacks);
   const symptFreq = calcSymptomFreq(attacks);
-
-  const triggerNames = {
-    stress:'Стресс', lessSleep:'Мало сна', moreSleep:'Много сна',
-    hunger:'Голод', weather:'Погода', smell:'Запахи', noise:'Шум',
-    screen:'Экран', physActivity:'Физ. нагрузка',
-    alcohol:'Алкоголь', caffeine:'Кофеин', hookah:'Кальян'
-  };
-  const symptomNames = {
-    nausea:'Тошнота', vomiting:'Рвота', photophobia:'Светобоязнь',
-    phonophobia:'Звукобоязнь', aura:'Зрит. мигрень', dizziness:'Головокружение',
-    menstruation:'Менструальный цикл', numbness:'Онемение', weakness:'Слабость'
-  };
-
-  const fmtDate = d => d.toLocaleDateString('ru-RU', { day:'numeric', month:'long', year:'numeric' });
-  const fmtShort = d => d.toLocaleDateString('ru-RU', { day:'numeric', month:'long' });
-
-  const topTriggers = Object.entries(triggers)
-    .filter(([k,v]) => v >= 30 && k !== 'poorSleep')
-    .sort(([,a],[,b])=>b-a).slice(0,4);
-  const topSymptoms = Object.entries(symptFreq)
-    .filter(([,v]) => v.pct >= 20)
-    .sort(([,a],[,b])=>b.pct-a.pct).slice(0,5);
 
   const locationFreq = {};
   attacks.forEach(a => {
@@ -301,100 +303,166 @@ function generateReport(attacks) {
     });
   });
   Object.values(locationFreq).forEach(v => { v.pct = Math.round(v.count / attacks.length * 100); });
-  const topLocations = Object.values(locationFreq).sort((a,b)=>b.pct-a.pct).slice(0,5);
 
-  const monthRows = Object.entries(byMonth)
-    .sort(([a],[b])=>a.localeCompare(b))
-    .map(([key, arr]) => {
-      const [y,m] = key.split('-');
-      const mName = ['Янв','Фев','Мар','Апр','Май','Июн','Июл','Авг','Сен','Окт','Ноя','Дек'][+m-1];
-      const uniqueDays = new Set(arr.map(a=>(a.startTime||a.date||'').slice(0,10))).size;
-      const maxInt = Math.max(...arr.map(a=>a.intensity||0));
-      return `  ${mName} ${y}: ${uniqueDays} дн. боли, макс. ${maxInt}/10`;
-    }).join('\n');
+  const recent = [...attacks].sort((a,b) => ts(b) - ts(a)).slice(0,5).map(a => ({
+    date: ts(a),
+    intensity: a.intensity || 0,
+    location: formatLocationReport(a),
+    triggers: Object.entries(a.triggers||{}).filter(([,v]) => v).map(([k]) => REPORT_TRIGGER_NAMES[k] || k),
+  }));
 
-  let report = '';
-  report += `╔══════════════════════════════════════════╗\n`;
-  report += `║        ДНЕВНИК ГОЛОВНОЙ БОЛИ — МИГРИ     ║\n`;
-  report += `╚══════════════════════════════════════════╝\n\n`;
+  return {
+    first, last, now,
+    total: attacks.length,
+    daysSpan: Math.max(1, Math.ceil((last - first) / 86400000) + 1),
+    last30, last90,
+    form: last30 >= 15 ? { level:'high', text:'Хроническая мигрень (≥15 в месяц)' }
+        : last30 >= 8  ? { level:'mid',  text:'Частая мигрень (≥8 в месяц)' }
+        :                { level:'low',  text:'Эпизодическая форма' },
+    avgInt: calcAvgIntensity(attacks).toFixed(1),
+    avgDur: calcAvgDuration(attacks),
+    levels, months,
+    triggers: Object.entries(triggers).filter(([k,v]) => v >= 30 && k !== 'poorSleep')
+      .sort(([,a],[,b]) => b-a).slice(0,4).map(([k,v]) => ({ label: REPORT_TRIGGER_NAMES[k] || k, pct: v })),
+    symptoms: Object.entries(symptFreq).filter(([,v]) => v.pct >= 20)
+      .sort(([,a],[,b]) => b.pct-a.pct).slice(0,5).map(([k,v]) => ({ label: REPORT_SYMPTOM_NAMES[k] || k, pct: v.pct })),
+    locations: Object.values(locationFreq).sort((a,b) => b.pct-a.pct).slice(0,5),
+    meds: calcMedEffectiveness(attacks).slice(0,5),
+    recent,
+  };
+}
 
-  report += `📅 Период наблюдения\n`;
-  report += `   ${fmtDate(first)} — ${fmtDate(last)}\n`;
-  report += `   Всего записей: ${attacks.length} приступов за ${daysSpan} дней\n\n`;
+const reportFmtDate  = d => d.toLocaleDateString('ru-RU', { day:'numeric', month:'long', year:'numeric' });
+const reportFmtShort = d => d.toLocaleDateString('ru-RU', { day:'numeric', month:'long' });
+const reportFmtDur   = m => { const h = Math.floor(m/60), min = m%60; return `${h>0 ? h+' ч ' : ''}${min} мин`; };
 
-  report += `📊 Частота (за 30 дней / за 90 дней)\n`;
-  report += `   За последние 30 дн.: ${last30.length} приступов\n`;
-  report += `   За последние 90 дн.: ${last90.length} приступов\n`;
-  const freq30 = last30.length;
-  if      (freq30 >= 15) report += `   ⚠️  ХРОНИЧЕСКАЯ МИГРЕНЬ (≥15/мес)\n`;
-  else if (freq30 >= 8)  report += `   ⚠️  Частая мигрень (≥8/мес)\n`;
-  else                   report += `   ✅ Эпизодическая форма\n`;
-  report += `\n`;
-
-  report += `💢 Интенсивность\n`;
-  report += `   Средняя: ${avgInt}/10\n`;
-  if (avgDur) {
-    const h = Math.floor(avgDur/60), min = avgDur%60;
-    report += `   Средняя длительность: ${h>0?h+' ч ':''} ${min} мин\n`;
+// Текст для «Поделиться» и «Скопировать»: без псевдографики, читается в любом мессенджере
+function generateReport(attacks) {
+  if (!attacks.length) return 'Нет данных для отчёта.';
+  const d = buildReportData(attacks);
+  const L = [];
+  L.push('ДНЕВНИК ГОЛОВНОЙ БОЛИ — МИГРИ', '');
+  L.push('📅 Период наблюдения', `${reportFmtDate(d.first)} — ${reportFmtDate(d.last)}`,
+         `Всего: ${d.total} приступов за ${d.daysSpan} дн.`, '');
+  L.push('📊 Частота', `За 30 дней: ${d.last30}`, `За 90 дней: ${d.last90}`,
+         `${d.form.level === 'low' ? '✅' : '⚠️'} ${d.form.text}`, '');
+  L.push('💢 Интенсивность', `Средняя: ${d.avgInt}/10`);
+  if (d.avgDur) L.push(`Средняя длительность: ${reportFmtDur(d.avgDur)}`);
+  L.push(`Слабые (1–3): ${d.levels.low} · средние (4–6): ${d.levels.mid} · сильные (7–10): ${d.levels.high}`, '');
+  if (d.months.length) {
+    L.push('📆 По месяцам');
+    d.months.forEach(m => L.push(`${m.label}: ${m.days} дн. боли, макс. ${m.max}/10`));
+    L.push('');
   }
-  report += `\n`;
+  const list = (title, arr, fmt) => { if (arr.length) { L.push(title); arr.forEach(x => L.push('• ' + fmt(x))); L.push(''); } };
+  list('⚡ Основные триггеры', d.triggers,  t => `${t.label}: ${t.pct}% приступов`);
+  list('😣 Частые симптомы',   d.symptoms,  t => `${t.label}: ${t.pct}% приступов`);
+  list('📍 Где чаще болит',    d.locations, t => `${t.label}: ${t.pct}% приступов`);
+  list('💊 Препараты',         d.meds,      m => `${m.name}: ${m.uses} раз, помогает в ${m.eff}%`);
+  list('🕐 Последние приступы', d.recent.slice(0,3), r =>
+    `${reportFmtShort(r.date)}: ${r.intensity}/10` +
+    (r.location ? `, зона: ${r.location}` : '') +
+    (r.triggers.length ? `, триггеры: ${r.triggers.join(', ')}` : ''));
+  L.push(`Сформировано: ${reportFmtDate(d.now)}`,
+         'Мигри — дневник для самонаблюдения. Отчёт для лечащего врача, не диагноз.');
+  return L.join('\n');
+}
 
-  if (monthRows) {
-    report += `📆 По месяцам\n${monthRows}\n\n`;
-  }
+// Короткая версия для ссылок с лимитом длины (t.me/share ≈ 4 КБ URL): главное, без списков приступов
+function generateReportShort(attacks) {
+  if (!attacks.length) return 'Нет данных для отчёта.';
+  const d = buildReportData(attacks);
+  const L = [
+    'Дневник головной боли — Мигри',
+    `${reportFmtDate(d.first)} — ${reportFmtDate(d.last)}: ${d.total} приступов`,
+    `За 30 дней: ${d.last30} · за 90 дней: ${d.last90}`,
+    d.form.text,
+    `Сила в среднем ${d.avgInt}/10` + (d.avgDur ? `, длительность ${reportFmtDur(d.avgDur)}` : ''),
+  ];
+  if (d.triggers.length) L.push('Триггеры: ' + d.triggers.slice(0,3).map(t => `${t.label} ${t.pct}%`).join(', '));
+  if (d.meds.length)     L.push('Препараты: ' + d.meds.slice(0,3).map(m => `${m.name} (помогает в ${m.eff}%)`).join(', '));
+  return L.join('\n');
+}
 
-  if (topTriggers.length) {
-    report += `⚡ Основные триггеры\n`;
-    topTriggers.forEach(([k,v]) => {
-      report += `   • ${triggerNames[k] || k}: ${v}% приступов\n`;
-    });
-    report += `\n`;
-  }
+// Карточка отчёта для окна и печати (PDF)
+function renderReportHTML(attacks) {
+  const d = buildReportData(attacks);
+  const esc = v => String(v).replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c]));
+  const lvl = v => v >= 7 ? 'high' : v >= 4 ? 'mid' : 'low';
+  const bars = (arr, cls = '') => arr.map(x => `
+      <div class="rp-bar-row">
+        <span class="rp-bar-label">${esc(x.label)}</span>
+        <span class="rp-bar-track"><span class="rp-bar-fill ${cls}" style="width:${Math.max(4, x.pct)}%"></span></span>
+        <span class="rp-bar-val">${x.pct}%</span>
+      </div>`).join('');
+  const section = (icon, title, body) => body ? `
+    <section class="rp-section"><h3 class="rp-h">${icon} ${title}</h3>${body}</section>` : '';
+  const maxDays = Math.max(1, ...d.months.map(m => m.days));
+  const pct = n => Math.round(n / Math.max(1, d.total) * 100);
 
-  if (topSymptoms.length) {
-    report += `😣 Частые симптомы\n`;
-    topSymptoms.forEach(([k,v]) => {
-      report += `   • ${symptomNames[k] || k}: ${v.pct}% приступов\n`;
-    });
-    report += `\n`;
-  }
+  return `
+  <div class="rp">
+    <header class="rp-head">
+      <img src="icons/logo-shark.png" alt="" class="rp-logo">
+      <div>
+        <div class="rp-kicker">Дневник головной боли · Мигри</div>
+        <div class="rp-period">${reportFmtDate(d.first)} — ${reportFmtDate(d.last)}</div>
+      </div>
+    </header>
 
-  if (topLocations.length) {
-    report += `📍 Где чаще болит\n`;
-    topLocations.forEach(v => {
-      report += `   • ${v.label}: ${v.pct}% приступов\n`;
-    });
-    report += `\n`;
-  }
+    <div class="rp-form rp-form-${d.form.level}">${d.form.level === 'low' ? '✓' : '!'} ${d.form.text}</div>
 
-  if (meds.length) {
-    report += `💊 Применяемые препараты\n`;
-    meds.slice(0,5).forEach(m => {
-      report += `   • ${m.name}: ${m.uses} раз, эффективность ${m.eff}%\n`;
-    });
-    report += `\n`;
-  }
+    <div class="rp-stats">
+      <div class="rp-stat"><b>${d.total}</b><span>приступов<br>за ${d.daysSpan} дн.</span></div>
+      <div class="rp-stat"><b>${d.last30}</b><span>за последние<br>30 дней</span></div>
+      <div class="rp-stat"><b>${d.avgInt}</b><span>средняя сила<br>из 10</span></div>
+      <div class="rp-stat"><b>${d.avgDur ? reportFmtDur(d.avgDur) : '—'}</b><span>средняя<br>длительность</span></div>
+    </div>
 
-  // Last 3 attacks
-  const recent = [...attacks]
-    .sort((a,b)=>new Date(b.startTime||b.date)-new Date(a.startTime||a.date))
-    .slice(0,3);
-  report += `🕐 Последние приступы\n`;
-  recent.forEach(a => {
-    const dt = new Date(a.startTime||a.date);
-    const trigs = Object.entries(a.triggers||{}).filter(([,v])=>v).map(([k])=>triggerNames[k]||k);
-    report += `   • ${fmtShort(dt)}: ${a.intensity}/10`;
-    const loc = formatLocationReport(a);
-    if (loc) report += `, зона: ${loc}`;
-    if (trigs.length) report += `, триггеры: ${trigs.join(', ')}`;
-    report += `\n`;
-  });
-  report += `\n`;
+    ${section('💢', 'Сила приступов', `
+      <div class="rp-levels">
+        <span class="rp-lvl low"  style="flex:${d.levels.low}"></span>
+        <span class="rp-lvl mid"  style="flex:${d.levels.mid}"></span>
+        <span class="rp-lvl high" style="flex:${d.levels.high}"></span>
+      </div>
+      <div class="rp-legend">
+        <span><i class="low"></i>слабые 1–3 · ${pct(d.levels.low)}%</span>
+        <span><i class="mid"></i>средние 4–6 · ${pct(d.levels.mid)}%</span>
+        <span><i class="high"></i>сильные 7–10 · ${pct(d.levels.high)}%</span>
+      </div>`)}
 
-  report += `──────────────────────────────────────────\n`;
-  report += `Сформировано: ${fmtDate(now)}\n`;
-  report += `Приложение Мигри — дневник для самонаблюдения.\n`;
-  report += `Отчёт предназначен для передачи лечащему врачу.\n`;
+    ${section('📆', 'Дни с болью по месяцам', d.months.length > 1 ? `
+      <div class="rp-months">${d.months.map(m => `
+        <div class="rp-month" title="${esc(m.label)}: ${m.days} дн., макс. ${m.max}/10">
+          <span class="rp-month-val">${m.days}</span>
+          <span class="rp-month-col"><span class="${lvl(m.max)}" style="height:${Math.round(m.days/maxDays*100)}%"></span></span>
+          <span class="rp-month-lbl">${m.short}</span>
+        </div>`).join('')}
+      </div>` : '')}
 
-  return report;
+    ${section('⚡', 'Основные триггеры', d.triggers.length ? bars(d.triggers, 'warm') : '')}
+    ${section('😣', 'Частые симптомы', d.symptoms.length ? bars(d.symptoms) : '')}
+    ${section('📍', 'Где чаще болит', d.locations.length ? bars(d.locations, 'cool') : '')}
+
+    ${section('💊', 'Препараты', d.meds.length ? `
+      <table class="rp-table">
+        <tr><th>Препарат</th><th>Приёмов</th><th>Помогает</th></tr>
+        ${d.meds.map(m => `<tr><td>${esc(m.name)}</td><td>${m.uses}</td>
+          <td><span class="rp-eff ${m.eff >= 60 ? 'good' : m.eff >= 30 ? 'mid' : 'bad'}">${m.eff}%</span></td></tr>`).join('')}
+      </table>` : '')}
+
+    ${section('🕐', 'Последние приступы', `
+      <ul class="rp-recent">${d.recent.map(r => `
+        <li>
+          <span class="rp-int ${lvl(r.intensity)}">${r.intensity}</span>
+          <span class="rp-recent-body">
+            <b>${reportFmtShort(r.date)}</b>
+            ${r.location ? `<span>${esc(r.location)}</span>` : ''}
+            ${r.triggers.length ? `<span class="rp-dim">${esc(r.triggers.join(', '))}</span>` : ''}
+          </span>
+        </li>`).join('')}
+      </ul>`)}
+
+    <footer class="rp-foot">Сформировано ${reportFmtDate(d.now)} · Мигри — дневник для самонаблюдения.<br>Отчёт для лечащего врача, не диагноз.</footer>
+  </div>`;
 }

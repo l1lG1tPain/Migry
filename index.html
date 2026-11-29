@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <meta name="theme-color" content="#0a0a1e">
+  <meta name="theme-color" content="#0b0a1d">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Мигри">
@@ -13,17 +13,26 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
-  <link rel="icon" href="icons/favicon.ico" type="image/x-icon">
+  <link rel="icon" href="icons/favicon.ico" sizes="any">
+  <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 </head>
 <body>
 
   <header class="app-header">
     <div class="header-content">
       <div class="logo">
-        <img src="icons/logo.png" alt="🧠 " class="logo-icon">
+        <img src="icons/logo-shark.png" alt="🧠 " class="logo-icon">
         <span class="logo-text">Мигри</span>
       </div>
       <div class="header-actions">
+        <!-- Install PWA (скрыта, если уже установлено) -->
+        <button class="icon-btn" id="installBtn" aria-label="Установить Мигри" hidden>
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="6" y="2" width="12" height="20" rx="3"/>
+            <path d="M12 7v7M9 11l3 3 3-3"/>
+          </svg>
+        </button>
         <!-- Export/share button -->
         <button class="icon-btn" id="exportBtn" aria-label="Выгрузить отчёт">
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -180,7 +189,7 @@
     <div class="sheet-handle"></div>
     <div class="sheet-content">
       <div class="sheet-header">
-        <h2 class="sheet-title">Поделись с Мигри <img src="icons/logo.png" alt="🧠" class="icon-sheet"></h2>
+        <h2 class="sheet-title">Поделись с Мигри <img src="icons/logo-shark.png" alt="🧠" class="icon-sheet"></h2>
         <p class="sheet-subtitle">Расскажи о приступе — я помогу собрать данные для врача</p>
         <button class="close-btn" id="closeSheet" aria-label="Закрыть">✕</button>
       </div>
@@ -194,11 +203,13 @@
           <div class="form-row">
             <div class="form-field">
               <label class="field-label" for="startDate">Начало боли</label>
-              <input type="date" id="startDate" class="glass-input" required>
+              <input type="date" id="startDate" class="glass-input dp-native" required>
+              <button type="button" class="glass-input dp-field" data-dp-for="startDate" data-dp-empty="Выбрать дату"></button>
             </div>
             <div class="form-field">
               <label class="field-label" for="endDate">Конец боли</label>
-              <input type="date" id="endDate" class="glass-input" placeholder="если прошла">
+              <input type="date" id="endDate" class="glass-input dp-native" placeholder="если прошла">
+              <button type="button" class="glass-input dp-field" data-dp-for="endDate" data-dp-empty="Ещё болит"></button>
             </div>
           </div>
 
@@ -357,18 +368,24 @@
       <div class="export-modal-header">
         <div>
           <h2 class="sheet-title">Отчёт для врача 📋</h2>
-          <p class="sheet-subtitle">Скопируйте и отправьте врачу</p>
+          <p class="sheet-subtitle">Покажите врачу или отправьте ему</p>
         </div>
         <button class="close-btn" id="closeExport" aria-label="Закрыть">✕</button>
       </div>
-      <textarea class="export-textarea" id="exportText" readonly></textarea>
-      <div style="display:flex;gap:10px;margin-top:12px">
-        <button class="submit-btn" id="copyReportBtn" style="flex:1">
+      <div class="export-view" id="exportView"></div>
+      <div class="export-actions">
+        <button class="submit-btn" id="shareReportBtn">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/>
+          </svg>
+          <span>Поделиться</span>
+        </button>
+        <button class="export-ghost-btn" id="copyReportBtn" aria-label="Скопировать текстом">
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
           </svg>
-          <span>Скопировать отчёт</span>
         </button>
+        <button class="export-ghost-btn" id="printReportBtn" aria-label="Сохранить PDF">PDF</button>
       </div>
     </div>
   </div>
@@ -415,8 +432,8 @@
       justify-content: center;
       padding: 28px;
       background:
-        radial-gradient(circle at 50% 28%, rgba(255, 63, 159, .22), transparent 34%),
-        radial-gradient(circle at 18% 82%, rgba(109, 92, 255, .24), transparent 38%),
+        radial-gradient(circle at 50% 28%, rgba(195, 232, 92, .22), transparent 34%),
+        radial-gradient(circle at 18% 82%, rgba(74, 128, 240, .24), transparent 38%),
         linear-gradient(145deg, #050512 0%, #09091d 42%, #150a28 100%);
       color: #f5efff;
       overflow: hidden;
@@ -446,13 +463,13 @@
     .migry-loader-screen::before {
       top: -130px;
       right: -120px;
-      background: #ff3f9f;
+      background: #d646fa;
     }
 
     .migry-loader-screen::after {
       bottom: -150px;
       left: -130px;
-      background: #6d5cff;
+      background: #4a80f0;
       animation-delay: -1.8s;
     }
 
@@ -490,7 +507,7 @@
       position: absolute;
       inset: -9px;
       border-radius: 34px;
-      background: linear-gradient(135deg, #6d5cff 0%, #b34dff 38%, #ff3f9f 72%, #ff7a6b 100%);
+      background: linear-gradient(135deg, #c3e85c 0%, #6fcf8a 38%, #4a80f0 72%, #7b3cf5 100%);
       opacity: .85;
       filter: blur(18px);
       animation: migryLoaderPulse 1.9s ease-in-out infinite;
@@ -504,8 +521,8 @@
       object-fit: cover;
       border-radius: 30px;
       box-shadow:
-        0 18px 50px rgba(255, 63, 159, .24),
-        0 12px 42px rgba(109, 92, 255, .28);
+        0 18px 50px rgba(195, 232, 92, .24),
+        0 12px 42px rgba(74, 128, 240, .28);
       animation: migryLoaderFloat 2.4s ease-in-out infinite;
     }
 
@@ -516,11 +533,11 @@
       line-height: 1;
       font-weight: 900;
       letter-spacing: -.8px;
-      background: linear-gradient(135deg, #ffffff 0%, #ffb3df 45%, #9f8cff 100%);
+      background: linear-gradient(135deg, #ffffff 0%, #e4f6a6 45%, #9fb8ff 100%);
       -webkit-background-clip: text;
       background-clip: text;
       color: transparent;
-      filter: drop-shadow(0 0 18px rgba(255, 63, 159, .22));
+      filter: drop-shadow(0 0 18px rgba(195, 232, 92, .22));
     }
 
     .migry-loader-brand {
@@ -558,10 +575,10 @@
       width: 38%;
       height: 100%;
       border-radius: inherit;
-      background: linear-gradient(135deg, #6d5cff 0%, #b34dff 36%, #ff3f9f 72%, #ff7a6b 100%);
+      background: linear-gradient(135deg, #c3e85c 0%, #6fcf8a 36%, #4a80f0 72%, #7b3cf5 100%);
       box-shadow:
-        0 0 18px rgba(255, 63, 159, .55),
-        0 0 28px rgba(109, 92, 255, .36);
+        0 0 18px rgba(195, 232, 92, .55),
+        0 0 28px rgba(74, 128, 240, .36);
       animation: migryLoaderBar 1.12s ease-in-out infinite;
     }
 
@@ -675,9 +692,9 @@
       <div class="migry-loader-logo-wrap">
         <img
           class="migry-loader-logo"
-          src="icons/logo.png"
+          src="icons/logo-shark.png"
           alt="Мигри"
-          onerror="this.style.display='none'; this.parentElement.innerHTML='<div style=&quot;position:relative;z-index:1;font-size:96px;filter:drop-shadow(0 0 24px rgba(255,63,159,.4));&quot;>🧠</div>'"
+          onerror="this.style.display='none'; this.parentElement.innerHTML='<div style=&quot;position:relative;z-index:1;font-size:96px;filter:drop-shadow(0 0 24px rgba(195, 232, 92,.4));&quot;>🧠</div>'"
         >
       </div>
 
