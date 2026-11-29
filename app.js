@@ -74,8 +74,8 @@ function setSheetMode(mode = 'create') {
 
   if (title) {
     title.innerHTML = isEdit
-      ? 'Редактируем приступ <img src="icons/logo.png" alt="🧠" class="icon-sheet">'
-      : 'Поделись с Мигри <img src="icons/logo.png" alt="🧠" class="icon-sheet">';
+      ? 'Редактируем приступ <img src="icons/logo-shark.png" alt="🧠" class="icon-sheet">'
+      : 'Поделись с Мигри <img src="icons/logo-shark.png" alt="🧠" class="icon-sheet">';
   }
   if (subtitle) {
     subtitle.textContent = isEdit
@@ -116,6 +116,7 @@ async function init() {
   setupListeners();
   initEasterEgg();
   registerSW();
+  setupPWAInstall();
 }
 
 function renderAll() {
@@ -141,6 +142,8 @@ function toggleTheme() {
   updateThemeIcon(next);
 }
 function updateThemeIcon(theme) {
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute('content', theme === 'light' ? '#f0eeff' : '#0b0a1d');
   const btn = document.getElementById('themeToggle');
   btn.querySelector('.icon-sun').style.display  = theme === 'dark'  ? 'block' : 'none';
   btn.querySelector('.icon-moon').style.display = theme === 'light' ? 'block' : 'none';
@@ -783,10 +786,8 @@ async function handleImportFile(e) {
 // ─── Export / Report ──────────────────────────────────────────────────────────
 function openExportModal() {
   if (!allAttacks.length) { showToast('Нет данных для отчёта'); return; }
-  const report = generateReport(allAttacks);
   const modal  = document.getElementById('exportModal');
-  const ta     = document.getElementById('exportText');
-  ta.value = report;
+  document.getElementById('exportView').innerHTML = renderReportHTML(allAttacks);
   modal.classList.add('open');
   document.getElementById('exportOverlay').classList.add('open');
   document.body.style.overflow = 'hidden';
@@ -795,16 +796,117 @@ function closeExportModal() {
   document.getElementById('exportModal').classList.remove('open');
   document.getElementById('exportOverlay').classList.remove('open');
   document.body.style.overflow = '';
+  document.body.classList.remove('printing-report');
 }
 async function copyReport() {
-  const ta = document.getElementById('exportText');
+  const text = generateReport(allAttacks);
   try {
-    await navigator.clipboard.writeText(ta.value);
-    showToast('📋 Скопировано в буфер!');
+    await navigator.clipboard.writeText(text);
+    showToast('📋 Отчёт скопирован');
   } catch {
-    ta.select(); document.execCommand('copy');
-    showToast('📋 Скопировано!');
+    const ta = document.createElement('textarea');
+    ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove();
+    showToast('📋 Отчёт скопирован');
   }
+}
+
+// ─── Окно «Поделиться» (сетка мессенджеров, по образцу Hookah Hub) ─────────────
+const SHARE_URL   = 'https://migry-bice.vercel.app/';
+const SHARE_TITLE = 'Дневник головной боли — Мигри';
+const TG_URL_MAX  = 3800;   // t.me/share отвечает 400 на ссылку длиннее ≈4 КБ (проверено 2026-11-29)
+const SHARE_ICONS = {
+  telegram: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M21.9 4.6 18.7 19.8c-.2 1-.9 1.3-1.8.8l-4.9-3.6-2.4 2.3c-.3.3-.5.5-1 .5l.3-5 9.2-8.3c.4-.4-.1-.6-.6-.2L6.1 13.4l-4.9-1.5c-1-.3-1.1-1 .2-1.5L20.5 3c.9-.3 1.7.2 1.4 1.6z"/></svg>',
+  whatsapp: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8s-.4-.1-.6.1-.7.8-.8 1-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.3-.4.7-1.4.1-.2 0-.3 0-.5l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.7 11.8 11.8 0 0 0 4.5 4c1.7.7 2.3.8 3.2.6a2.7 2.7 0 0 0 1.8-1.3 2.2 2.2 0 0 0 .2-1.3c-.1-.1-.3-.2-.5-.3z"/></svg>',
+  viber:    '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z"/></svg>',
+  mail:     '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="4.5" width="19" height="15" rx="3"/><path d="m3.5 7 8.5 6 8.5-6"/></svg>',
+  copy:     '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>',
+  more:     '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/></svg>',
+};
+
+// Ссылка t.me с укороченным текстом: срезаем строки с конца, пока ссылка не влезет в лимит
+function telegramShareHref(shortText) {
+  const enc = encodeURIComponent;
+  const lines = shortText.split('\n');
+  const build = () => `https://t.me/share/url?url=${enc(SHARE_URL)}&text=${enc(lines.join('\n'))}`;
+  let href = build();
+  while (href.length > TG_URL_MAX && lines.length > 1) { lines.pop(); href = build(); }
+  return href;
+}
+
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); return true; }
+  catch {
+    const ta = document.createElement('textarea');
+    ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select();
+    let ok = false;
+    try { ok = document.execCommand('copy'); } catch { /* нет доступа */ }
+    ta.remove();
+    return ok;
+  }
+}
+
+function shareReport() {
+  if (document.getElementById('shareSheet')) return;
+  const enc   = encodeURIComponent;
+  const full  = `${generateReport(allAttacks)}\n\n${SHARE_URL}`;
+  const short = generateReportShort(allAttacks);
+  const link  = (cls, icon, label, href, ext) =>
+    `<a class="share-btn" href="${href}" data-x${ext ? ' target="_blank" rel="noopener"' : ''}>
+       <span class="share-ic ${cls}">${icon}</span>${label}</a>`;
+  const btn   = (icon, label, attr) =>
+    `<button type="button" class="share-btn" ${attr}><span class="share-ic">${icon}</span>${label}</button>`;
+
+  const el = document.createElement('div');
+  el.id = 'shareSheet';
+  el.className = 'share-sheet';
+  el.innerHTML = `
+    <div class="share-backdrop" data-close></div>
+    <div class="share-panel" role="dialog" aria-label="Поделиться отчётом">
+      <div class="inst-grab"></div>
+      <h2 class="share-title">Поделиться отчётом</h2>
+      <p class="share-sub">В Telegram уйдёт краткая сводка — длинный текст он не принимает. Полный отчёт — через WhatsApp, Viber, почту, копирование или «Ещё».</p>
+      <div class="share-grid">
+        ${link('share-ic--tg',   SHARE_ICONS.telegram, 'Telegram', telegramShareHref(short), true)}
+        ${link('share-ic--wa',   SHARE_ICONS.whatsapp, 'WhatsApp', `https://wa.me/?text=${enc(full)}`, true)}
+        ${link('share-ic--vb',   SHARE_ICONS.viber,    'Viber',    `viber://forward?text=${enc(full)}`)}
+        ${link('share-ic--mail', SHARE_ICONS.mail,     'Почта',    `mailto:?subject=${enc(SHARE_TITLE)}&body=${enc(full)}`)}
+        ${btn(SHARE_ICONS.copy, 'Скопировать', 'data-copy')}
+        ${navigator.share ? btn(SHARE_ICONS.more, 'Ещё…', 'data-native') : ''}
+      </div>
+    </div>`;
+  el.addEventListener('click', async e => {
+    if (e.target.closest('[data-copy]')) {
+      const ok = await copyText(full);
+      showToast(ok ? '📋 Отчёт скопирован' : 'Не удалось скопировать');
+      if (ok) closeShareSheet();
+    } else if (e.target.closest('[data-native]')) {
+      try { await navigator.share({ title: SHARE_TITLE, text: full }); closeShareSheet(); }
+      catch (err) { if (err?.name !== 'AbortError') showToast('Системное меню недоступно — скопируйте отчёт'); }
+    } else if (e.target.closest('[data-x]')) {
+      setTimeout(closeShareSheet, 300);
+    } else if (e.target.closest('[data-close]')) {
+      closeShareSheet();
+    }
+  });
+  document.body.appendChild(el);
+  requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add('is-open')));
+}
+
+function closeShareSheet() {
+  const el = document.getElementById('shareSheet');
+  if (!el) return;
+  el.classList.remove('is-open');
+  setTimeout(() => el.remove(), 320);
+}
+
+// PDF: печать только карточки отчёта на белом листе (см. @media print в style.css)
+function printReport() {
+  document.body.classList.add('printing-report');
+  const done = () => { document.body.classList.remove('printing-report'); window.removeEventListener('afterprint', done); };
+  window.addEventListener('afterprint', done);
+  setTimeout(() => window.print(), 50);   // на телефоне print() не блокирует — класс снимет afterprint или закрытие окна
 }
 
 // ─── Toast ────────────────────────────────────────────────────────────────────
@@ -846,6 +948,8 @@ function setupListeners() {
   document.getElementById('exportOverlay').addEventListener('click', closeExportModal);
   document.getElementById('closeExport').addEventListener('click', closeExportModal);
   document.getElementById('copyReportBtn').addEventListener('click', copyReport);
+  document.getElementById('shareReportBtn').addEventListener('click', shareReport);
+  document.getElementById('printReportBtn').addEventListener('click', printReport);
 
   // Import — hidden file input triggered by demo banner button
   const importInput = document.getElementById('importFileInput');
@@ -985,4 +1089,285 @@ function registerSW() {
   }
 }
 
+// ─── PWA INSTALL: боттом-шит «Мигри под рукой» ─────────────────────────────────
+// Сам всплывает один раз и только на телефоне, когда не открыто ни одно окно;
+// дальше — по кнопке в шапке. Android — системная установка или инструкция, iOS — инструкция.
+const INSTALL_SEEN_KEY = 'migry-install-sheet-seen';
+let deferredPrompt = null;
+
+// Событие может прийти раньше init() (он ждёт IndexedDB) — ловим сразу
+window.addEventListener('beforeinstallprompt', e => {
+  e.preventDefault();
+  deferredPrompt = e;
+  updateInstallBtn();
+});
+
+function isAppInstalled() {
+  return window.matchMedia('(display-mode: standalone)').matches
+    || window.matchMedia('(display-mode: fullscreen)').matches
+    || window.navigator.standalone === true;
+}
+
+function getInstallPlatform() {
+  const ua = navigator.userAgent || '';
+  const iOS = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  if (iOS) return 'ios';
+  if (/Android/i.test(ua)) return 'android';
+  return deferredPrompt ? 'desktop' : null;
+}
+
+function updateInstallBtn() {
+  const btn = document.getElementById('installBtn');
+  if (btn) btn.hidden = isAppInstalled() || !getInstallPlatform();
+}
+
+function setupPWAInstall() {
+  updateInstallBtn();
+  if (isAppInstalled()) return;
+
+  window.addEventListener('appinstalled', () => {
+    deferredPrompt = null;
+    closeInstallSheet();
+    updateInstallBtn();
+    try { localStorage.setItem(INSTALL_SEEN_KEY, '1'); } catch (e) { /* приватный режим */ }
+    showToast('Мигри установлена');
+  });
+
+  const btn = document.getElementById('installBtn');
+  if (btn) btn.addEventListener('click', () => {
+    const platform = getInstallPlatform();
+    if (platform) showInstallSheet(platform);
+  });
+
+  setTimeout(maybeShowInstallSheet, 2500);
+}
+
+async function maybeShowInstallSheet() {
+  if (isAppInstalled()) return;
+  const platform = getInstallPlatform();
+  if (platform !== 'ios' && platform !== 'android') return;   // на десктопе сам не всплывает
+  try { if (localStorage.getItem(INSTALL_SEEN_KEY)) return; } catch (e) { return; }
+  if (platform === 'android' && !deferredPrompt) {
+    for (let i = 0; i < 30 && !deferredPrompt; i++) await new Promise(r => setTimeout(r, 100));
+  }
+  // не мешаем записи приступа, отчёту и другим окнам
+  if (document.querySelector('.open, #migryLoader')) return;
+  showInstallSheet(platform);
+}
+
+const INSTALL_SHARE_ICON = '<svg class="inst-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="M8 7l4-4 4 4"/><path d="M6 11H5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-1"/></svg>';
+const INSTALL_ADD_ICON   = '<svg class="inst-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8v8M8 12h8"/></svg>';
+const INSTALL_MENU_ICON  = '<svg class="inst-ico" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="12" cy="19" r="1.8"/></svg>';
+
+function showInstallSheet(platform) {
+  if (document.getElementById('installSheet')) return;
+  const canPrompt = platform !== 'ios' && !!deferredPrompt;
+
+  let steps;
+  if (platform === 'ios') {
+    steps = [
+      `Нажми «Поделиться» ${INSTALL_SHARE_ICON} внизу Safari`,
+      `Выбери «На экран „Домой“» ${INSTALL_ADD_ICON}`,
+      'Нажми «Добавить» — Мигри будет рядом, когда голова снова напомнит о себе',
+    ];
+  } else if (!canPrompt) {
+    steps = [
+      `Открой меню браузера ${INSTALL_MENU_ICON} в правом верхнем углу`,
+      'Выбери «Установить приложение» или «Добавить на главный экран»',
+      'Подтверди — Мигри появится среди твоих приложений',
+    ];
+  } else {
+    steps = [
+      'Запись приступа в пару касаний — даже когда больно смотреть на экран',
+      'Работает без сети: дома, в дороге, в тёмной комнате',
+      'Дневник остаётся только на этом устройстве',
+    ];
+  }
+
+  const sheet = document.createElement('div');
+  sheet.id = 'installSheet';
+  sheet.className = 'inst-sheet';
+  sheet.innerHTML = `
+    <div class="inst-backdrop" data-close></div>
+    <div class="inst-panel" role="dialog" aria-label="Установка Мигри">
+      <div class="inst-grab"></div>
+      <div class="inst-hero">
+        <span class="inst-ring" aria-hidden="true"></span>
+        <span class="inst-ring r2" aria-hidden="true"></span>
+        <img src="icons/icon-192.png" alt="" class="inst-icon">
+      </div>
+      <div class="inst-overline">Дневник головной боли</div>
+      <h2 class="inst-title">Мигри всегда<br>под рукой</h2>
+      <p class="inst-sub">${platform === 'ios'
+        ? 'Добавь Мигри на экран «Домой» — дневник откроется сразу, без браузера и поиска вкладки.'
+        : canPrompt ? 'Установи Мигри — одно касание, и дневник всегда рядом.'
+        : 'Добавь Мигри на главный экран — дневник откроется сразу, без браузера.'}</p>
+      <ol class="inst-steps">
+        ${steps.map((t, i) => `<li><span class="inst-num">${i + 1}</span><span class="inst-text">${t}</span></li>`).join('')}
+      </ol>
+      <div class="inst-actions">
+        ${canPrompt
+          ? `<button class="inst-btn inst-btn-main" data-install>Установить</button>
+             <button class="inst-btn inst-btn-ghost" data-close>Позже</button>`
+          : `<button class="inst-btn inst-btn-main" data-close>Понятно</button>`}
+      </div>
+    </div>
+  `;
+  sheet.addEventListener('click', e => {
+    if (e.target.closest('[data-install]')) installPwa();
+    else if (e.target.closest('[data-close]')) closeInstallSheet();
+  });
+  document.body.appendChild(sheet);
+  requestAnimationFrame(() => requestAnimationFrame(() => sheet.classList.add('is-open')));
+  try { localStorage.setItem(INSTALL_SEEN_KEY, '1'); } catch (e) { /* приватный режим */ }
+}
+
+function closeInstallSheet() {
+  const el = document.getElementById('installSheet');
+  if (!el) return;
+  el.classList.remove('is-open');
+  setTimeout(() => el.remove(), 320);
+}
+
+async function installPwa() {
+  if (!deferredPrompt) { closeInstallSheet(); return; }
+  const ev = deferredPrompt;
+  deferredPrompt = null;
+  try {
+    ev.prompt();
+    const choice = await ev.userChoice;
+    if (choice && choice.outcome === 'accepted') showToast('Мигри устанавливается');
+  } catch (e) { console.warn('Install prompt failed', e); }
+  closeInstallSheet();
+  updateInstallBtn();
+}
+
 document.addEventListener('DOMContentLoaded', init);
+// ─── Date picker «Начало / Конец боли» ────────────────────────────────────────
+// Нативный <input type="date"> остаётся хранилищем значения (YYYY-MM-DD) и скрыт;
+// поверх — кнопка с понятной датой и свой календарь в стиле Мигри.
+// Даты — строки YYYY-MM-DD, календарь строится из чисел (год, месяц, день) без разбора строк.
+const DP_MONTHS = ['Январь','Февраль','Март','Апрель','Май','Июнь','Июль','Август','Сентябрь','Октябрь','Ноябрь','Декабрь'];
+const DP_MONTHS_GEN = ['января','февраля','марта','апреля','мая','июня','июля','августа','сентября','октября','ноября','декабря'];
+const DP_WEEK = ['Пн','Вт','Ср','Чт','Пт','Сб','Вс'];
+const dpPad = n => String(n).padStart(2, '0');
+const dpStr = (y, m, d) => `${y}-${dpPad(m + 1)}-${dpPad(d)}`;
+const dpParts = s => { const [y, m, d] = s.split('-').map(Number); return { y, m: m - 1, d }; };
+
+function dpLabel(s) {
+  if (!s) return '';
+  const today = localDateStr();
+  const yest = (() => { const t = new Date(); t.setDate(t.getDate() - 1); return localDateStr(t); })();
+  const { y, m, d } = dpParts(s);
+  const base = `${d} ${DP_MONTHS_GEN[m]}`;
+  if (s === today) return `Сегодня, ${base}`;
+  if (s === yest)  return `Вчера, ${base}`;
+  return y === dpParts(today).y ? base : `${base} ${y}`;
+}
+
+function initDatePickers() {
+  const desc = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+  document.querySelectorAll('.dp-field').forEach(btn => {
+    const input = document.getElementById(btn.dataset.dpFor);
+    const render = () => {
+      const v = desc.get.call(input);
+      btn.textContent = v ? dpLabel(v) : btn.dataset.dpEmpty;
+      btn.classList.toggle('is-empty', !v);
+    };
+    // Код формы ставит input.value напрямую — перехватываем, чтобы подпись не отставала
+    Object.defineProperty(input, 'value', {
+      configurable: true,
+      get() { return desc.get.call(this); },
+      set(v) { desc.set.call(this, v); render(); },
+    });
+    btn.addEventListener('click', () => openDatePicker(input));
+    render();
+  });
+}
+
+function openDatePicker(input) {
+  if (document.getElementById('dpSheet')) return;
+  const isEnd   = input.id === 'endDate';
+  const today   = localDateStr();
+  const start   = document.getElementById('startDate').value;
+  const min     = isEnd ? start : '';
+  let selected  = input.value;
+  let view      = dpParts(selected || (isEnd && start) || today);
+
+  const el = document.createElement('div');
+  el.id = 'dpSheet';
+  el.className = 'dp-sheet';
+  el.innerHTML = `
+    <div class="dp-backdrop" data-dp-close></div>
+    <div class="dp-panel" role="dialog" aria-label="${isEnd ? 'Конец боли' : 'Начало боли'}">
+      <div class="dp-top">
+        <span class="dp-title">${isEnd ? 'Когда боль прошла?' : 'Когда началась боль?'}</span>
+        <button type="button" class="close-btn" data-dp-close aria-label="Закрыть">✕</button>
+      </div>
+      <div class="dp-quick"></div>
+      <div class="dp-nav">
+        <button type="button" class="icon-btn" data-dp-step="-1" aria-label="Предыдущий месяц">‹</button>
+        <span class="dp-month"></span>
+        <button type="button" class="icon-btn" data-dp-step="1" aria-label="Следующий месяц">›</button>
+      </div>
+      <div class="dp-week">${DP_WEEK.map(w => `<span>${w}</span>`).join('')}</div>
+      <div class="dp-grid"></div>
+    </div>`;
+
+  const quick = [
+    { label: 'Сегодня', value: today },
+    { label: 'Вчера', value: (() => { const t = new Date(); t.setDate(t.getDate() - 1); return localDateStr(t); })() },
+  ];
+  if (isEnd && start) quick.unshift({ label: 'В тот же день', value: start });
+  if (isEnd) quick.push({ label: 'Ещё болит', value: '' });
+
+  const draw = () => {
+    el.querySelector('.dp-month').textContent = `${DP_MONTHS[view.m]} ${view.y}`;
+    el.querySelector('.dp-quick').innerHTML = quick
+      .filter(q => q.value === '' || ((!min || q.value >= min) && q.value <= today))
+      .filter((q, i, arr) => arr.findIndex(x => x.value === q.value) === i)
+      .map(q => `<button type="button" class="pill${q.value === selected ? ' active' : ''}" data-dp-pick="${q.value}">${q.label}</button>`).join('');
+    const firstDow = (new Date(view.y, view.m, 1).getDay() + 6) % 7;   // Пн = 0
+    const daysIn   = new Date(view.y, view.m + 1, 0).getDate();
+    let cells = '<span></span>'.repeat(firstDow);
+    for (let d = 1; d <= daysIn; d++) {
+      const s = dpStr(view.y, view.m, d);
+      const off = s > today || (min && s < min);
+      const cls = ['dp-day', s === selected && 'sel', s === today && 'today',
+                   isEnd && start && s === start && 'start', off && 'off'].filter(Boolean).join(' ');
+      cells += `<button type="button" class="${cls}" ${off ? 'disabled' : ''} data-dp-pick="${s}">${d}</button>`;
+    }
+    el.querySelector('.dp-grid').innerHTML = cells;
+    const nx = new Date(view.y, view.m + 1, 1);
+    const nextOff = dpStr(nx.getFullYear(), nx.getMonth(), 1) > today;
+    el.querySelector('[data-dp-step="1"]').disabled = nextOff;
+  };
+
+  const close = () => { el.classList.remove('is-open'); setTimeout(() => el.remove(), 280); };
+  el.addEventListener('click', e => {
+    const pick = e.target.closest('[data-dp-pick]');
+    const step = e.target.closest('[data-dp-step]');
+    if (pick && !pick.disabled) {
+      selected = pick.dataset.dpPick;
+      input.value = selected;
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+      // конец не может быть раньше начала
+      const endInput = document.getElementById('endDate');
+      if (!isEnd && endInput.value && endInput.value < selected) endInput.value = '';
+      draw();
+      setTimeout(close, 160);
+    } else if (step && !step.disabled) {
+      const n = new Date(view.y, view.m + Number(step.dataset.dpStep), 1);
+      view = { y: n.getFullYear(), m: n.getMonth(), d: 1 };
+      draw();
+    } else if (e.target.closest('[data-dp-close]')) {
+      close();
+    }
+  });
+
+  draw();
+  document.body.appendChild(el);
+  requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add('is-open')));
+}
+
+document.addEventListener('DOMContentLoaded', initDatePickers);
